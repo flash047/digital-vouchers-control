@@ -151,3 +151,11 @@ export type FinanceSummary = {
   itemsTotal: number;
   uncertain: FinanceBurn[];
 };
+
+export type CensusCounts = { total: number; valid: number; used: number; deactivated: number; expired: number; notYetValid: number };
+export type AstenCensus = {
+  census: (CensusCounts & { at: string; byType: (CensusCounts & { npType: number })[] }) | null;
+  error: string | null;
+  redeemedInApp: number;
+  types: number[];
+};

@@ -120,7 +120,8 @@ export function UsersPage() {
 
 function RoleHelp() {
   return <ul className="muted small-text help-list">
-    <li><strong>Hôtesse</strong> : vérifie les bons dans son magasin (lecture seule).</li>
+    <li><strong>Hôtesse</strong> : vérifie les bons dans son magasin et les brûle (avec le numéro de ticket de caisse).</li>
+    <li><strong>RAF</strong> : vérifie les bons de son magasin et consulte le tableau de bord financier (chiffre d’affaires des bons brûlés, récapitulatif PDF).</li>
     <li><strong>Superviseur</strong> : en plus, tableau de bord, historique des vérifications, fiche des bons et module des anomalies (classement, désactivation d’un bon suspect).</li>
     <li><strong>Administrateur</strong> : tous les droits, dont les magasins, les comptes et le journal d’activité.</li>
   </ul>;

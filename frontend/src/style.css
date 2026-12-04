@@ -269,3 +269,27 @@ tfoot th.num { text-align: right; }
 .ticket-field { display: grid; gap: .3rem; font-weight: 600; }
 .ticket-field input { font-size: 1.15rem; padding: .6rem .7rem; }
 .ticket-field input[aria-invalid="true"] { border-color: var(--danger); }
+
+/* Bons dans ASTEN (tableau de bord des superviseurs) */
+.census-total { margin: .2rem 0 .7rem; color: var(--muted); }
+.census-total strong { font-size: 1.8rem; color: var(--ink); margin-right: .3rem; font-variant-numeric: tabular-nums; }
+.census-bar { display: flex; height: 18px; border-radius: 9px; overflow: hidden; gap: 2px; background: var(--line); }
+.census-bar span { min-width: 3px; }
+.census-legend { list-style: none; padding: 0; margin: .9rem 0 .4rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: .5rem 1.2rem; }
+.census-legend li { display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: .5rem; }
+.census-legend strong { font-variant-numeric: tabular-nums; }
+.census-legend .muted { font-size: .85rem; min-width: 3.5rem; text-align: right; }
+
+/* ---------- Import en masse ---------- */
+.import-step { display: flex; flex-direction: column; gap: .75rem; }
+.import-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.import-head h2 { margin: 0; display: flex; align-items: center; gap: .6rem; }
+.step-number { display: inline-grid; place-items: center; width: 1.8rem; height: 1.8rem; border-radius: 50%; background: var(--brand); color: #fff; font-size: .95rem; }
+.file-drop { display: block; border: 2px dashed var(--border, #d0d5dd); border-radius: 10px; padding: 1rem; text-align: center; cursor: pointer; }
+.file-drop:hover { border-color: var(--brand); background: var(--brand-soft); }
+.file-drop input { display: none; }
+.import-summary { display: flex; flex-wrap: wrap; gap: .5rem; }
+.import-table { max-height: 420px; overflow: auto; }
+.row-error td { background: var(--danger-soft); }
+.error-text { color: var(--danger); }
+.import-passwords { border-left: 4px solid var(--warning, #b54708); }

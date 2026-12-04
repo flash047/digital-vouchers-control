@@ -98,6 +98,8 @@ const actionLabels: Record<string, string> = {
   'user.update': 'Modification de compte',
   'user.password.reset': 'Réinitialisation de mot de passe',
   'user.unlock': 'Déverrouillage de compte',
+  'store.import': 'Import de magasins (CSV)',
+  'user.import': 'Import de comptes (CSV)',
   'store.create': 'Création de magasin',
   'store.update': 'Modification de magasin',
   'store.activate': 'Activation de magasin',

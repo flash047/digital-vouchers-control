@@ -1,4 +1,4 @@
-import { Controller, Get, Module } from '@nestjs/common';
+import { Controller, Get, Module, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Prisma } from '@prisma/client';
 import { SkipThrottle } from '@nestjs/throttler';
@@ -6,12 +6,19 @@ import { AuthUser, CurrentUser, Public, Roles } from './common/http';
 import { syncHealth } from './monitoring';
 import { PrismaService } from './prisma.service';
 import { storeScope } from './verifications';
+import { CensusCache, takeCensus } from './census';
+import { acceptedNpTypes, astenClientFromEnv, deactivationShop } from './rpos/client';
 
 /** Tableau de bord des superviseurs : activité du jour, tendance sur 14 jours, anomalies ouvertes, liaison ASTEN. */
 @ApiTags('Tableau de bord')
 @Controller('dashboard')
 @Roles('SUPERVISOR')
 export class DashboardController {
+  private readonly census = new CensusCache(() => {
+    const client = astenClientFromEnv();
+    return takeCensus((filters) => client.countNps(filters), acceptedNpTypes(), deactivationShop());
+  }, Number(process.env.ASTEN_CENSUS_SECONDS?.trim() || 120) * 1000);
+
   constructor(private readonly db: PrismaService) {}
 
   @Get()
@@ -58,6 +65,22 @@ export class DashboardController {
       recentAnomalies: recent.map((row) => ({ ...row, id: row.id.toString() })),
       stores: stores.map((row) => ({ storeId: row.storeId, name: row.name ?? 'Siège', total: Number(row.total), refused: Number(row.refused) })),
       sync,
+    };
+  }
+
+  /**
+   * Bons chez ASTEN : nombre total et répartition par état (tout le parc ASTEN : un bon n'appartient pas à un magasin).
+   * Requête séparée du tableau de bord pour qu'une lenteur d'ASTEN ne le bloque pas. ?refresh=1 force la relecture.
+   */
+  @Get('asten')
+  async asten(@Query('refresh') refresh?: string) {
+    const { census, error } = await this.census.get(refresh === '1');
+    const redeemed = await this.db.redemption.count({ where: { status: 'DONE' } });
+    return {
+      census: census ? { ...census, at: census.at.toISOString() } : null,
+      error: error ? `ASTEN : ${error}` : null,
+      redeemedInApp: redeemed,
+      types: acceptedNpTypes(),
     };
   }
 }

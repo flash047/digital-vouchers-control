@@ -5,6 +5,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { ApiError } from './api';
 import { AuthProvider, RequireAuth } from './auth';
 import { AuditPage, StoresPage, UsersPage } from './pages/Admin';
+import { ImportPage } from './pages/Import';
 import { AnomaliesPage } from './pages/Anomalies';
 import { AccountPage, ForcedPasswordPage, LoginPage } from './pages/Auth';
 import { FinancePage } from './pages/Finance';
@@ -42,6 +43,7 @@ createRoot(document.getElementById('root')!).render(
                 <Route path="bons/:reference" element={<RequireAuth permission="supervise"><VoucherPage /></RequireAuth>} />
                 <Route path="magasins" element={<RequireAuth permission="stores.manage"><StoresPage /></RequireAuth>} />
                 <Route path="utilisateurs" element={<RequireAuth permission="users.manage"><UsersPage /></RequireAuth>} />
+                <Route path="import" element={<RequireAuth permission="users.manage"><ImportPage /></RequireAuth>} />
                 <Route path="journal" element={<RequireAuth permission="audit.read"><AuditPage /></RequireAuth>} />
                 <Route path="compte" element={<AccountPage />} />
                 <Route path="*" element={<Navigate to="/" replace />} />

@@ -19,6 +19,7 @@ import { FinanceModule } from './finance';
 import { PrismaModule } from './prisma.service';
 import { StoresModule } from './stores';
 import { UsersModule } from './users';
+import { ImportsModule } from './imports';
 import { VerificationsModule } from './verifications';
 
 @Module({
@@ -42,6 +43,7 @@ import { VerificationsModule } from './verifications';
     AuditModule,
     AuthModule,
     UsersModule,
+    ImportsModule,
     VerificationsModule,
     DashboardModule, FinanceModule,
     StoresModule,

@@ -58,6 +58,7 @@ export function Layout() {
     ...(finance ? [{ to: '/finances', label: 'Tableau de bord financier' }] : []),
     ...(can(user, 'stores.manage') ? [{ to: '/magasins', label: 'Magasins' }] : []),
     ...(can(user, 'users.manage') ? [{ to: '/utilisateurs', label: 'Comptes' }] : []),
+    ...(can(user, 'users.manage') ? [{ to: '/import', label: 'Import' }] : []),
     ...(can(user, 'audit.read') ? [{ to: '/journal', label: 'Journal d’activité' }] : []),
     { to: '/compte', label: 'Mon compte' },
   ];

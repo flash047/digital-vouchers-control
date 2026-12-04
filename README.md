@@ -61,6 +61,21 @@ Le RAF d’un magasin suit le chiffre d’affaires réglé en bons d’achat **b
 
 Seuls les brûlages **confirmés par relecture chez ASTEN** et exprimés en FCFA entrent dans le CA, à la date de clôture chez ASTEN ; les bons en pourcentage ou en points sont signalés à part.
 
+## Tableau de bord des superviseurs : bons dans ASTEN
+
+La carte **Bons dans ASTEN** donne le nombre total de bons (types `ASTEN_NP_TYPES`, tous magasins) et leur répartition : **utilisables**, **utilisés**, **expirés non utilisés**, **pas encore utilisables**, **désactivés**, avec le nombre de bons brûlés dans l’application.
+
+Les chiffres sont comptés **en direct chez ASTEN**, sans copie de sa base : cinq requêtes par type, lues dans le champ `count` de la pagination (`page_size=1`), avec les filtres `closed`, `closure_shop=LOY`, `expiration_date__lt` et `available_date__gt`. Le résultat est gardé 2 minutes (`ASTEN_CENSUS_SECONDS`) ; le bouton **Actualiser** relit tout de suite. Si ASTEN ne répond pas, le dernier comptage réussi reste affiché avec un avertissement. À confirmer sur la recette : présence de `count` et prise en charge de ces filtres.
+
+## Import en masse des magasins et des comptes (administrateur)
+
+Menu **Import** : pour équiper tout le parc (50 magasins, quelques centaines de comptes) sans saisie une à une.
+
+1. **Magasins** : fichier avec les colonnes `Nom` (obligatoire), `Code ASTEN`, `Ville`. Un magasin déjà présent (même code ASTEN, sinon même nom) est mis à jour.
+2. **Comptes** : colonnes `E-mail`, `Nom complet`, `Rôle` (Hôtesse, RAF, Superviseur, Administrateur) et `Magasin` (code ASTEN ou nom ; obligatoire pour une hôtesse et un RAF). Un compte dont l’e-mail existe déjà n’est pas modifié.
+
+Chaque étape propose un **modèle à télécharger**. Excel : enregistrer au format « CSV (séparateur : point-virgule) » ou « CSV UTF-8 » (les deux encodages sont reconnus, la virgule aussi). L’**aperçu** contrôle chaque ligne (doublons dans le fichier, code invalide, magasin inconnu ou désactivé, rôle sans magasin…) sans rien enregistrer ; l’import n’est possible que sans erreur et se fait en **tout ou rien** (transaction). Les comptes créés reçoivent un mot de passe temporaire, à changer à la première connexion : ils ne sont donnés **qu’une fois**, dans un fichier CSV à télécharger tout de suite (identifiant, magasin, mot de passe) et ne sont pas journalisés. 2 000 lignes au plus par fichier. Les imports figurent au journal d’activité (`store.import`, `user.import`).
+
 ## Module des anomalies (superviseurs)
 
 | Anomalie | Gravité | Détectée | Conduite proposée |
@@ -132,8 +147,8 @@ Dans `.env` : `ASTEN_URL` et `ASTEN_TOKEN` fournis par ASTEN (le simulateur rest
 
 | Niveau | Contenu | Quand |
 |---|---|---|
-| Unitaires (Vitest : 48 backend, 3 frontend) | verdicts (ordre caisse, magasins en texte, doublons, autres types), règles d’anomalies, client RPOS (pagination, redirection d’hôte refusée, erreurs), moteur du simulateur, sécurité, alertes | à chaque construction d’image (une image qui échoue aux tests n’existe pas) |
-| Bout en bout (`node --test`, 17 scénarios) | rôles et CSRF, verdicts, **RAF** (vérifie sans brûler, CA de son seul magasin, PDF), **brûlage** (clôture au nom du magasin, refus ailleurs, double brûlage simultané, bon non autorisé alerté), réutilisation, multi-magasins, **vérifié puis utilisé en caisse ASTEN** (à la vérification et par le worker seul), réouverture + reclôture, classement, désactivation, doublon, périmètre des superviseurs, export, journal, magasin désactivé | CI + avant livraison |
+| Unitaires (Vitest : 60 backend, 3 frontend) | verdicts (ordre caisse, magasins en texte, doublons, autres types), règles d’anomalies, import CSV, client RPOS (pagination, redirection d’hôte refusée, erreurs), moteur du simulateur, sécurité, alertes | à chaque construction d’image (une image qui échoue aux tests n’existe pas) |
+| Bout en bout (`node --test`, 18 scénarios) | rôles et CSRF, verdicts, **RAF** (vérifie sans brûler, CA de son seul magasin, PDF), **brûlage** (clôture au nom du magasin, refus ailleurs, double brûlage simultané, bon non autorisé alerté), réutilisation, multi-magasins, **vérifié puis utilisé en caisse ASTEN** (à la vérification et par le worker seul), réouverture + reclôture, classement, désactivation, doublon, périmètre des superviseurs, export, **import CSV** (aperçu, tout ou rien, mots de passe non journalisés), journal, magasin désactivé | CI + avant livraison |
 
 Lancer le test de bout en bout dans un projet isolé (données détruites à la fin) :
 

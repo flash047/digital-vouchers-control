@@ -357,6 +357,15 @@ test('parcours complet Digital Vouchers Control', async (t) => {
     const dashboard = await supervisor.get('dashboard');
     assert.equal(dashboard.status, 200);
     assert.ok((dashboard.data.today.VALID ?? 0) >= 3);
+    // Bons chez ASTEN : total et répartition par état, comptés en direct.
+    const asten = await supervisor.get('dashboard/asten?refresh=1');
+    assert.equal(asten.status, 200, JSON.stringify(asten.data));
+    assert.equal(asten.data.error, null);
+    const c = asten.data.census;
+    assert.equal(c.total, c.valid + c.used + c.deactivated + c.expired + c.notYetValid);
+    assert.ok(c.used >= 3 && c.deactivated >= 1 && c.expired >= 1 && c.valid >= 1, JSON.stringify(c));
+    assert.ok(asten.data.redeemedInApp >= 3);
+    assert.equal((await hostessA.get('dashboard/asten')).status, 403);
     const history = await supervisor.get(`verifications?storeId=${storeA.id}&pageSize=100`);
     assert.ok(history.data.items.every((row) => row.store.id === storeA.id));
     const csv = await supervisor.get(`verifications/export?storeId=${storeA.id}`);
@@ -367,6 +376,43 @@ test('parcours complet Digital Vouchers Control', async (t) => {
     assert.equal((await local.get(`verifications?storeId=${storeA.id}`)).status, 403);
     const own = await local.get('anomalies?pageSize=100');
     assert.ok(own.data.items.every((a) => a.store?.id === storeB.id));
+  });
+
+  await t.test('import CSV des magasins puis des comptes (aperçu, tout ou rien, mots de passe temporaires)', async () => {
+    assert.equal((await supervisor.post('imports/stores/preview', { csv: 'Nom\nX' })).status, 403);
+    const storesCsv = `Nom;Code ASTEN;Ville\r\nE2E Import ${run};I${run};Bouaké\r\nE2E Magasin A ${run} renommé;A${run};Abidjan\r\n`;
+    const preview = await admin.post('imports/stores/preview', { csv: storesCsv });
+    assert.equal(preview.status, 200, JSON.stringify(preview.data));
+    assert.deepEqual(preview.data.lines.map((l) => l.action), ['create', 'update']);
+    const bad = await admin.post('imports/stores', { csv: `Nom;Code ASTEN\nE2E Bad ${run};code invalide` });
+    assert.equal(bad.status, 400, 'un fichier en erreur n’est pas importé');
+    assert.equal((await admin.post('imports/stores', { csv: storesCsv })).status, 200);
+    const stores = (await admin.get('stores')).data;
+    const imported = stores.find((s) => s.code === `I${run}`);
+    assert.equal(imported?.city, 'Bouaké');
+    assert.equal(stores.find((s) => s.id === storeA.id).name, `E2E Magasin A ${run} renommé`);
+
+    const usersCsv = [
+      'E-mail;Nom complet;Rôle;Magasin',
+      `import-h.${run}@e2e.test;Hôtesse Importée;Hôtesse;I${run}`,
+      `import-raf.${run}@e2e.test;RAF Importé;RAF;E2E Import ${run}`,
+      `${hostessA.email};Déjà Là;Hôtesse;A${run}`,
+    ].join('\n');
+    const usersPreview = await admin.post('imports/users/preview', { csv: usersCsv });
+    assert.deepEqual(usersPreview.data.lines.map((l) => l.action), ['create', 'create', 'existing']);
+    const wrong = await admin.post('imports/users', { csv: `${usersCsv}\nx.${run}@e2e.test;Sans Magasin;Hôtesse;` });
+    assert.equal(wrong.status, 400);
+    const done = await admin.post('imports/users', { csv: usersCsv });
+    assert.equal(done.status, 200, JSON.stringify(done.data));
+    assert.equal(done.data.created.length, 2);
+    const raf = done.data.created.find((u) => u.role === 'RAF');
+    assert.equal(raf.store.id, imported.id);
+    const user = client();
+    await user.login(raf.email, raf.temporaryPassword);
+    assert.equal((await user.get('finance/summary')).status, 403, 'mot de passe à changer d’abord');
+    const audit = await admin.get('audit?action=user.import');
+    assert.ok(audit.data.items.length >= 1);
+    assert.ok(!JSON.stringify(audit.data.items).includes(raf.temporaryPassword), 'les mots de passe ne sont pas journalisés');
   });
 
   await t.test('journal d’activité et fermeture des sessions d’un magasin désactivé', async () => {

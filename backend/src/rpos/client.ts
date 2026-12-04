@@ -120,6 +120,16 @@ export class AstenClient {
     return this.listAll<Np>(this.url(this.npPath, { reference, is_deleted: 'false' }), 5);
   }
 
+  /**
+   * Nombre de NP correspondant aux filtres, lu dans le champ « count » de la première page (page_size=1) :
+   * une seule requête légère, sans parcourir la liste.
+   */
+  async countNps(filters: Record<string, string>): Promise<number> {
+    const { body } = await this.request<Listing<Np>>('GET', this.url(this.npPath, { ...filters, page_size: '1' }));
+    if (!Array.isArray(body) && typeof body?.count === 'number') return body.count;
+    throw new AstenError('ASTEN ne fournit pas le nombre total de NP (champ « count » absent).');
+  }
+
   /** État d'un ensemble de NP, par référence (contrôle tournant des bons suivis). */
   npsByReference(references: string[]): Promise<Np[]> {
     if (!references.length) return Promise.resolve([]);

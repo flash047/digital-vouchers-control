@@ -1,6 +1,6 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { api, Dashboard } from '../api';
+import { api, AstenCensus, CensusCounts, Dashboard } from '../api';
 import { anomalyKindLabel, currency, dateTime, severityLabel, severityTone, spacedReference } from '../format';
 import { Empty, ErrorBox, Loading, PageHeader, Stat, Tone } from '../ui';
 
@@ -31,6 +31,53 @@ function DailyChart({ data }: { data: Dashboard['daily'] }) {
   </div>;
 }
 
+
+/* ---------- Bons chez ASTEN (tout le parc) ---------- */
+
+const censusStates: { key: Exclude<keyof CensusCounts, 'total'>; label: string; color: string }[] = [
+  { key: 'valid', label: 'Utilisables', color: 'var(--success)' },
+  { key: 'used', label: 'Utilisés', color: 'var(--brand)' },
+  { key: 'expired', label: 'Expirés (non utilisés)', color: '#d39b1c' },
+  { key: 'notYetValid', label: 'Pas encore utilisables', color: '#8a9ba0' },
+  { key: 'deactivated', label: 'Désactivés', color: 'var(--danger)' },
+];
+const count = (n: number) => new Intl.NumberFormat('fr-FR').format(n);
+
+function AstenCensusCard() {
+  const client = useQueryClient();
+  const query = useQuery({ queryKey: ['dashboard', 'asten'], queryFn: () => api<AstenCensus>('dashboard/asten'), refetchInterval: 60000 });
+  const refresh = useMutation({
+    mutationFn: () => api<AstenCensus>('dashboard/asten?refresh=1'),
+    onSuccess: (data) => client.setQueryData(['dashboard', 'asten'], data),
+  });
+  const data = query.data;
+  const census = data?.census;
+  return <section className="card">
+    <div className="viz-head">
+      <h2>Bons dans ASTEN</h2>
+      <button className="ghost small" disabled={refresh.isPending} onClick={() => refresh.mutate()}>{refresh.isPending ? 'Lecture…' : 'Actualiser'}</button>
+    </div>
+    {query.isPending ? <Loading /> : <>
+      <ErrorBox error={query.error ?? refresh.error} />
+      {data?.error && <p className="alert">{data.error}{census ? ` — dernier comptage réussi affiché (${dateTime(census.at)}).` : ''}</p>}
+      {census && <>
+        <p className="census-total"><strong>{count(census.total)}</strong> bons{data.types.length > 1 ? ` (types ${data.types.join(', ')})` : ''} chez ASTEN, tous magasins</p>
+        {census.total > 0 && <div className="census-bar" role="img" aria-label={censusStates.map((s) => `${s.label} : ${census[s.key]}`).join(', ')}>
+          {censusStates.filter((s) => census[s.key] > 0).map((s) => <span key={s.key} style={{ flex: census[s.key], background: s.color }} title={`${s.label} : ${count(census[s.key])}`} />)}
+        </div>}
+        <ul className="census-legend">
+          {censusStates.map((s) => <li key={s.key}>
+            <span className="viz-swatch" style={{ background: s.color }} />
+            <span>{s.label}</span>
+            <strong>{count(census[s.key])}</strong>
+            <span className="muted">{census.total ? `${Math.round((census[s.key] / census.total) * 1000) / 10} %` : '—'}</span>
+          </li>)}
+        </ul>
+        <p className="muted small-text">Dont {count(data.redeemedInApp)} brûlé(s) dans Digital Vouchers Control · comptage ASTEN du {dateTime(census.at)}</p>
+      </>}
+    </>}
+  </section>;
+}
 export function DashboardPage() {
   const dashboard = useQuery({ queryKey: ['dashboard'], queryFn: () => api<Dashboard>('dashboard'), refetchInterval: 30000 });
   if (dashboard.isPending) return <Loading />;
@@ -48,6 +95,7 @@ export function DashboardPage() {
       <Stat label="Anomalies ouvertes" value={(data.anomalies.HIGH ?? 0) + (data.anomalies.MEDIUM ?? 0) + (data.anomalies.LOW ?? 0)}
         hint={`${data.anomalies.HIGH ?? 0} grave(s)`} tone={data.anomalies.HIGH ? 'danger' : undefined} />
     </div>
+    <AstenCensusCard />
     <div className="grid-2">
       <section className="card">
         <h2>Vérifications sur 14 jours</h2>
