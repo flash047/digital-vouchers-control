@@ -164,6 +164,7 @@ async function syncLoop() {
         lastIncremental = Date.now();
         const failure = await incrementalSync().then(() => null, (error: unknown) => error ?? new Error('Erreur inconnue'));
         if (failure) log.warn({ err: failure }, 'Synchronisation incrémentale impossible');
+        else pingHeartbeat();
         await recordSyncResult(failure).catch((error) => log.error({ err: error }, 'Enregistrement de l’état de la liaison impossible'));
       }
       if (Date.now() - lastSweep >= 10000) {
@@ -175,6 +176,22 @@ async function syncLoop() {
     }
     await delay(1000);
   }
+}
+
+/**
+ * Signal de vie externe (HEARTBEAT_URL : Healthchecks, Uptime Kuma « push », etc.), envoyé après une
+ * synchronisation réussie, au plus une fois par minute. Si le serveur, le worker ou la liaison ASTEN
+ * s'arrête, le signal cesse et le service de surveillance prévient l'équipe : c'est la seule alerte
+ * possible quand toute la machine est tombée.
+ */
+let lastHeartbeatPing = 0;
+function pingHeartbeat() {
+  const url = env('HEARTBEAT_URL', '');
+  if (!url || Date.now() - lastHeartbeatPing < 60000) return;
+  lastHeartbeatPing = Date.now();
+  fetch(url, { signal: AbortSignal.timeout(10000) })
+    .then((response) => { if (!response.ok) log.warn({ status: response.status }, 'Signal de vie refusé'); })
+    .catch((error: unknown) => log.warn({ err: error }, 'Signal de vie impossible'));
 }
 
 async function notifyLoop() {

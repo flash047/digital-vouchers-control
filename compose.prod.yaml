@@ -1,0 +1,85 @@
+# Production : à utiliser EN PLUS de compose.yaml, sur le serveur.
+#   docker compose -f compose.yaml -f compose.prod.yaml up -d --build --wait
+# (ou ./scripts/deploy.sh, qui fait aussi une sauvegarde avant la mise à jour)
+#
+# Ajoute : proxy HTTPS (Caddy), sauvegardes automatiques quotidiennes avec rotation.
+# Change : cookies sécurisés, Swagger coupé, interface plus exposée directement, simulateur ASTEN non démarré.
+
+services:
+  # HTTPS devant l'application. Mode du certificat : variable CADDY_TLS (voir docs/EXPLOITATION.md).
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
+    depends_on:
+      web:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DVC_DOMAIN: ${DVC_DOMAIN:?Définissez DVC_DOMAIN dans .env (ex. dvc.prosuma.ci)}
+      CADDY_TLS: ${CADDY_TLS:-internal}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./deploy/certs:/certs:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 15s
+      timeout: 3s
+      retries: 10
+
+  web:
+    # Plus de port ouvert sur la machine : tout passe par le proxy HTTPS.
+    ports: !reset []
+
+  api:
+    environment:
+      COOKIE_SECURE: "true"
+      SWAGGER_ENABLED: "false"
+      TRUST_PROXY_HOPS: "2"
+
+  # Le simulateur ne sert qu'aux tests : il n'est pas démarré en production.
+  asten:
+    profiles: ["sim"]
+
+  # Sauvegarde quotidienne (BACKUP_TIME, heure UTC = heure d'Abidjan), vérifiée, conservée BACKUP_KEEP_DAYS jours.
+  # BACKUP_DIR peut être un partage réseau monté sur le serveur (NAS) : la copie est alors hors de la machine.
+  backups:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      PGHOST: db
+      PGUSER: dvc
+      PGDATABASE: dvc
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      BACKUP_TIME: ${BACKUP_TIME:-02:30}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-30}
+      BACKUP_HEARTBEAT_URL: ${BACKUP_HEARTBEAT_URL:-}
+      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
+    volumes:
+      - ${BACKUP_DIR:-./backups}:/backups
+      - ./deploy/backup-loop.sh:/backup-loop.sh:ro
+    entrypoint: ["sh", "/backup-loop.sh"]
+    healthcheck:
+      # En échec si aucune sauvegarde réussie depuis plus de 26 h.
+      test: ["CMD-SHELL", "find /backups -name 'dvc-*.dump' -mmin -1560 | grep -q ."]
+      interval: 10m
+      timeout: 10s
+      retries: 1
+      start_period: 5m
+
+  # La sauvegarde ponctuelle (profil backup) écrit au même endroit que la sauvegarde automatique.
+  backup:
+    volumes: !override
+      - ${BACKUP_DIR:-./backups}:/backups
+
+volumes:
+  caddy-data:
+  caddy-config:

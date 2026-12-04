@@ -122,6 +122,16 @@ docker compose up -d --build --wait
 
 Ouvrir http://localhost:8100 et se connecter avec `ADMIN_EMAIL` / `ADMIN_PASSWORD`. Ensuite : créer les **magasins** (avec leur code ASTEN), puis les **comptes** (mot de passe temporaire affiché une fois, changement imposé à la première connexion).
 
+### Production (serveur Linux)
+
+`compose.prod.yaml`, ajouté à `compose.yaml`, apporte :
+- un proxy HTTPS (Caddy) ;
+- des sauvegardes quotidiennes vérifiées, avec rotation et alerte en cas d'échec ;
+- un cookie réservé à HTTPS et Swagger coupé ;
+- l'arrêt du simulateur.
+
+Le worker envoie aussi un signal de vie (`HEARTBEAT_URL`) à un service de surveillance externe. Scripts : `scripts/deploy.sh` (sauvegarde, mise à jour, retour arrière), `backup.sh`, `restore.sh`, `test-restauration.sh`. Tout est décrit dans [docs/EXPLOITATION.md](docs/EXPLOITATION.md).
+
 ### Bons de démonstration (simulateur, `ASTEN_SIM_SEED=true`)
 
 Le simulateur reproduit la recette ASTEN (relevé du 04/12/2026) : mêmes champs et formats (dates sans fractions nulles, `iso_deleted_at` vide, `extras` vides, choix `{ display_name, value }`), mêmes filtres appliqués (`np_type`, `closed`, `is_deleted`, `closure_shop`, `issuing_shop`, `reference` et `__in` / `__icontains` / `__startswith`, plages `_0` / `_1` sur `created_at`, `updated_at`, `closure_date`, `issuing_date`, `expiration_date`) et mêmes filtres **ignorés sans erreur** (`__lt` / `__gt` sur les dates, `available_date`, `available_shops`, `amount_type`, `original_amount`…). Sans `is_deleted`, les bons supprimés sont renvoyés.
@@ -168,7 +178,7 @@ docker compose -p dvc-e2e --profile test down -v
 
 Reprise du socle : mots de passe scrypt, sessions côté serveur (cookie `HttpOnly`, `SameSite=Strict`, empreinte SHA-256), verrouillage après échecs, limitation de débit, CSRF par en-tête, garde globale (tout est privé sauf `@Public()`), validation stricte, journal d’activité en ajout seul avec secrets masqués, conteneurs non root, interface exposée sur `127.0.0.1`. Les hôtesses d’un magasin désactivé sont déconnectées.
 
-Avant production : HTTPS (proxy) + `COOKIE_SECURE=true`, `SWAGGER_ENABLED=false`, secrets forts hors du poste, sauvegardes externalisées (`.\scripts\backup.ps1`) et restauration testée.
+Production : voir [docs/EXPLOITATION.md](docs/EXPLOITATION.md). HTTPS, cookie sécurisé et Swagger coupé sont imposés par `compose.prod.yaml`. Les sauvegardes sont automatiques ; leur copie hors du serveur (`BACKUP_DIR` sur un NAS) et le test de restauration mensuel restent à la charge de l’exploitation.
 
 ## À valider avant la mise en service
 

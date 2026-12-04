@@ -1,0 +1,15 @@
+# Proxy HTTPS de Digital Vouchers Control (compose.prod.yaml).
+# CADDY_TLS choisit le certificat :
+#   internal                       certificat de l'autorité interne de Caddy (réseau interne ; installer sa racine sur les postes)
+#   /certs/dvc.crt /certs/dvc.key  certificat fourni par la DSI (fichiers dans deploy/certs/)
+#   it@exemple.ci                  Let's Encrypt (nom public, ports 80 et 443 joignables depuis Internet)
+{
+	admin localhost:2019
+}
+
+{$DVC_DOMAIN} {
+	tls {$CADDY_TLS}
+	encode gzip
+	header Strict-Transport-Security "max-age=31536000"
+	reverse_proxy web:8080
+}

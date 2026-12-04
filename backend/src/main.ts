@@ -70,7 +70,8 @@ function csrf(req: Request, _res: Response, next: NextFunction) {
 async function start() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { bufferLogs: true });
   app.useLogger(app.get(Logger));
-  app.set('trust proxy', 1);
+  // Intermédiaires de confiance devant l'API : nginx (1), plus le proxy HTTPS en production (2).
+  app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS?.trim() || 1));
   app.disable('x-powered-by');
   app.use(helmet({ contentSecurityPolicy: false }));
   app.use(cookieParser());

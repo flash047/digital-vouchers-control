@@ -6,3 +6,5 @@ dist/
 backups/*
 !backups/.gitkeep
 *.log
+deploy/certs/*
+!deploy/certs/README.md

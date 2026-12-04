@@ -1,0 +1,10 @@
+# Variante de production : le HTTPS est porté par un frontal existant de la DSI (nginx, HAProxy, F5…)
+# qui relaie vers le port APP_PORT (8100) de ce serveur. À ajouter APRÈS compose.prod.yaml, via le .env :
+#   COMPOSE_FILE=compose.yaml:compose.prod.yaml:compose.frontal.yaml
+# Le frontal doit transmettre X-Forwarded-For et ne laisser passer que HTTPS vers les utilisateurs.
+services:
+  proxy:
+    profiles: ["https-local"]
+  web:
+    ports: !override
+      - "${APP_BIND:-0.0.0.0}:${APP_PORT:-8100}:8080"

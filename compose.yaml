@@ -78,6 +78,7 @@ services:
       SWAGGER_ENABLED: ${SWAGGER_ENABLED:-true}
       SUPERVISOR_CAN_DEACTIVATE: ${SUPERVISOR_CAN_DEACTIVATE:-true}
       REDEEM_ENABLED: ${REDEEM_ENABLED:-true}
+      TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-1}
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -99,6 +100,7 @@ services:
       ASTEN_SYNC_OVERLAP_MINUTES: ${ASTEN_SYNC_OVERLAP_MINUTES:-5}
       ASTEN_FULL_SYNC_HOURS: ${ASTEN_FULL_SYNC_HOURS:-6}
       WATCH_DAYS: ${WATCH_DAYS:-30}
+      HEARTBEAT_URL: ${HEARTBEAT_URL:-}
     depends_on:
       migrate:
         condition: service_completed_successfully
