@@ -1,0 +1,332 @@
+// Digital Vouchers Control — contrôle des bons (paiements numérotés ASTEN RPOS) dans les magasins
+// sans caisse ASTEN. L'application ne crée aucun bon : elle lit leur état chez ASTEN, garde la trace
+// de chaque vérification et surveille les bons vérifiés pour détecter les anomalies.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN      // magasins, comptes, journal + tout le reste
+  SUPERVISOR // vérification + historique + anomalies (anticiper et réagir)
+  HOSTESS    // vérification et brûlage des bons de son magasin
+  RAF        // responsable administratif et financier d’un magasin : vérification + CA des bons brûlés
+}
+
+model Store {
+  id            String         @id @default(uuid())
+  // Référence du magasin chez ASTEN (« ID Cyrus », comparée en texte à available_shops). Facultative.
+  code          String?        @unique
+  name          String         @unique
+  city          String?
+  active        Boolean        @default(true)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @default(now()) @updatedAt
+  users         User[]
+  verifications Verification[]
+  redemptions   Redemption[]
+  anomalies     Anomaly[]
+}
+
+model User {
+  id                 String         @id @default(uuid())
+  email              String         @unique
+  fullName           String
+  role               Role
+  passwordHash       String
+  active             Boolean        @default(true)
+  mustChangePassword Boolean        @default(false)
+  failedLogins       Int            @default(0)
+  lockedUntil        DateTime?
+  lastLoginAt        DateTime?
+  // Magasin de rattachement : obligatoire pour une hôtesse ; un superviseur sans magasin voit tout le parc.
+  storeId            String?
+  store              Store?         @relation(fields: [storeId], references: [id])
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+  sessions           Session[]
+  auditLogs          AuditLog[]
+  verifications      Verification[]
+  redemptions        Redemption[]
+  anomaliesResolved  Anomaly[]
+}
+
+model Session {
+  id         String   @id @default(uuid())
+  tokenHash  String   @unique
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ip         String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+  lastSeenAt DateTime @default(now())
+  expiresAt  DateTime
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+// Journal d'activité : en ajout seul (triggers dans la migration).
+model AuditLog {
+  id         BigInt   @id @default(autoincrement())
+  at         DateTime @default(now())
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userEmail  String?
+  action     String
+  entityType String?
+  entityId   String?
+  success    Boolean  @default(true)
+  method     String?
+  path       String?
+  statusCode Int?
+  durationMs Int?
+  ip         String?
+  userAgent  String?
+  details    Json?
+
+  @@index([at])
+  @@index([userId, at])
+  @@index([action, at])
+  @@index([entityType, entityId])
+}
+
+enum CheckResult {
+  VALID            // utilisable
+  USED             // déjà utilisé en caisse
+  DEACTIVATED      // désactivé hors caisse (perte, vol, erreur)
+  EXPIRED          // date de fin dépassée
+  NOT_YET_VALID    // pas encore utilisable
+  NOT_ALLOWED_HERE // non valable dans ce magasin
+  UNKNOWN          // aucun bon ne porte cette référence
+  AMBIGUOUS        // plusieurs NP portent cette référence chez ASTEN
+  UNAVAILABLE      // ASTEN injoignable : état non confirmé
+}
+
+// Une ligne par vérification faite en magasin (en ajout seul : c'est la preuve du contrôle).
+model Verification {
+  id             BigInt      @id @default(autoincrement())
+  at             DateTime    @default(now())
+  userId         String
+  user           User        @relation(fields: [userId], references: [id])
+  storeId        String?
+  store          Store?      @relation(fields: [storeId], references: [id])
+  reference      String
+  result         CheckResult
+  // « asten » (lecture en direct) ou « cache » (ASTEN injoignable : dernier état connu, non confirmé)
+  source         String
+  npId           String?
+  npType         Int?
+  amount         Int?
+  amountType     Int?
+  expiresAt      DateTime?
+  availableFrom  DateTime?
+  closureAt      DateTime?
+  closureShop    String?
+  availableShops Json?
+  message        String?
+  durationMs     Int?
+  ip             String?
+
+  @@index([reference, at])
+  @@index([storeId, at])
+  @@index([userId, at])
+  @@index([at])
+  @@index([result, at])
+}
+
+// Bon suivi : tout bon vérifié au moins une fois. Sert de dernier état connu et de base de la surveillance.
+model TrackedVoucher {
+  reference            String    @id
+  npId                 String?
+  npType               Int?
+  amount               Int?
+  // active | used | deactivated | missing
+  state                String
+  closureAt            DateTime?
+  closureShop          String?
+  expiresAt            DateTime?
+  availableShops       Json?
+  // Première utilisation constatée : immuable (trigger), base de la détection des réutilisations.
+  firstUseAt           DateTime?
+  firstUseShop         String?
+  // Première date de fin constatée : référence de comparaison (date de fin modifiée chez ASTEN).
+  initialExpiresAt     DateTime?
+  fingerprint          String?
+  firstCheckedAt       DateTime  @default(now())
+  lastCheckedAt        DateTime  @default(now())
+  lastCheckStoreId     String?
+  // Dernière vérification « utilisable » en magasin (sans ASTEN) : une clôture postérieure est suspecte.
+  lastValidCheckAt     DateTime?
+  lastValidCheckStore  String?
+  lastValidCheckStoreId String?
+  // Code ASTEN du magasin de cette vérification : une clôture faite par ce même magasin (bon brûlé) n’est pas suspecte.
+  lastValidCheckShop   String?
+  syncedAt             DateTime?
+  events               VoucherEvent[]
+
+  @@index([lastCheckedAt])
+  @@index([syncedAt])
+}
+
+// Historique des états ASTEN observés (ajout seul) : preuve même si rLoy écrase une clôture.
+model VoucherEvent {
+  id          BigInt         @id @default(autoincrement())
+  reference   String
+  voucher     TrackedVoucher @relation(fields: [reference], references: [reference], onDelete: Restrict)
+  observedAt  DateTime       @default(now())
+  // verification | synchronisation | controle
+  source      String
+  state       String
+  closureAt   DateTime?
+  closureShop String?
+  expiresAt   DateTime?
+
+  @@index([reference, observedAt])
+}
+
+enum AnomalyKind {
+  REUSE_ATTEMPT        // bon déjà utilisé présenté en magasin
+  BLOCKED_PRESENTED    // bon désactivé (perdu, volé) présenté en magasin
+  MULTI_STORE_CHECK    // même bon vérifié dans plusieurs magasins en peu de temps
+  REPEATED_CHECK       // même bon vérifié de nombreuses fois
+  UNKNOWN_BURST        // série de références inconnues saisies par un même compte
+  DUPLICATE_REFERENCE  // plusieurs NP portent la même référence chez ASTEN
+  USED_AFTER_CHECK     // bon vérifié utilisable en magasin sans ASTEN, puis utilisé en caisse ASTEN
+  USED_NP_REOPENED     // bon utilisé de nouveau ouvert chez ASTEN (réutilisable)
+  USED_NP_CHANGED      // clôture d'un bon utilisé modifiée chez ASTEN (réutilisation)
+  EXPIRY_CHANGED       // date de fin modifiée chez ASTEN
+  USED_AFTER_EXPIRY    // bon utilisé après sa date de fin
+  NOT_ALLOWED_PRESENTED // bon présenté dans un magasin où il n’est pas autorisé
+  REDEEM_REFUSED       // tentative de brûler un bon non utilisable dans ce magasin
+  REDEEM_UNCONFIRMED   // bon brûlé dont la clôture chez ASTEN n’a pas pu être confirmée
+}
+
+enum Severity {
+  HIGH
+  MEDIUM
+  LOW
+}
+
+enum AnomalyStatus {
+  OPEN
+  RESOLVED
+}
+
+// Une seule alerte ouverte par sujet et par empreinte (index unique partiel dans la migration).
+model Anomaly {
+  id           BigInt        @id @default(autoincrement())
+  // Sujet de l'alerte : « ref:<référence> » ou « user:<id> » (série de références inconnues).
+  subject      String
+  reference    String?
+  kind         AnomalyKind
+  severity     Severity
+  status       AnomalyStatus @default(OPEN)
+  storeId      String?
+  store        Store?        @relation(fields: [storeId], references: [id])
+  fingerprint  String
+  detail       String
+  expected     Json?
+  observed     Json?
+  context      Json?
+  firstSeenAt  DateTime      @default(now())
+  lastSeenAt   DateTime      @default(now())
+  occurrences  Int           @default(1)
+  resolvedAt   DateTime?
+  resolvedById String?
+  resolvedBy   User?         @relation(fields: [resolvedById], references: [id], onDelete: SetNull)
+  resolution   String?
+
+  @@index([status, firstSeenAt])
+  @@index([reference])
+  @@index([storeId, status])
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+  SKIPPED
+}
+
+// File d'envoi des alertes (e-mail, webhook), une ligne par canal.
+model Notification {
+  id          BigInt             @id @default(autoincrement())
+  kind        String
+  channel     String
+  subject     String
+  body        String
+  status      NotificationStatus @default(PENDING)
+  attempts    Int                @default(0)
+  nextAttempt DateTime           @default(now())
+  lastError   String?
+  createdAt   DateTime           @default(now())
+  sentAt      DateTime?
+
+  @@index([status, nextAttempt])
+}
+
+model SyncState {
+  key       String   @id
+  value     String
+  updatedAt DateTime @default(now()) @updatedAt
+}
+
+// Stockage du simulateur ASTEN (tests et démonstration uniquement).
+model AstenObject {
+  id        String   @id
+  resource  String
+  reference String?
+  data      Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([resource, reference])
+}
+
+model AstenFault {
+  reference String @id
+}
+
+enum RedemptionStatus {
+  PENDING   // en cours (verrou : un seul brûlage à la fois par NP)
+  DONE      // clôturé chez ASTEN au nom du magasin, confirmé par relecture
+  REFUSED   // bon non utilisable dans ce magasin au moment du brûlage
+  FAILED    // ASTEN a refusé ou n'a pas répondu : le bon n'est pas clôturé
+  UNCERTAIN // clôture envoyée mais non confirmée : à contrôler
+}
+
+// Bons brûlés (clôturés chez ASTEN depuis l'application, au nom du magasin). Ligne jamais supprimée ;
+// seul un brûlage « en cours » peut changer d'état (trigger).
+model Redemption {
+  id         BigInt           @id @default(autoincrement())
+  startedAt  DateTime         @default(now())
+  finishedAt DateTime?
+  userId     String
+  user       User             @relation(fields: [userId], references: [id])
+  storeId    String
+  store      Store            @relation(fields: [storeId], references: [id])
+  storeCode  String
+  reference  String
+  npId       String?
+  amount     Int?
+  // 0 = montant en FCFA (seul compté dans le CA), 1 = pourcentage, 2 = points
+  amountType Int?
+  // Numéro du ticket de caisse sur lequel le bon a été accepté (obligatoire pour brûler)
+  ticketNumber String?
+  status     RedemptionStatus @default(PENDING)
+  closureAt  DateTime?
+  message    String?
+  ip         String?
+
+  @@index([reference])
+  @@index([storeId, startedAt])
+  @@index([userId, startedAt])
+  @@index([storeId, status, closureAt])
+  @@index([storeId, ticketNumber])
+}

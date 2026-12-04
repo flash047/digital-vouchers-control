@@ -1,0 +1,188 @@
+name: dvc
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+x-backend-env: &backend-env
+  DATABASE_URL: postgresql://dvc:${POSTGRES_PASSWORD:?Définissez POSTGRES_PASSWORD dans .env}@db:5432/dvc
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  TZ: UTC
+
+# Accès ASTEN (API RPOS, serveur fidélité rLoy) : en lecture pour les vérifications et la surveillance.
+x-asten-env: &asten-env
+  ASTEN_URL: ${ASTEN_URL:-http://asten:3001}
+  ASTEN_TOKEN: ${ASTEN_TOKEN:?Définissez ASTEN_TOKEN dans .env}
+  ASTEN_NP_PATH: ${ASTEN_NP_PATH:-api_loy/np}
+  ASTEN_NP_TYPES: ${ASTEN_NP_TYPES:-4}
+  ASTEN_TIMEOUT_MS: ${ASTEN_TIMEOUT_MS:-5000}
+  ASTEN_DEACTIVATION_SHOP: ${ASTEN_DEACTIVATION_SHOP:-LOY}
+  ASTEN_SYNC_ALERT_MINUTES: ${ASTEN_SYNC_ALERT_MINUTES:-10}
+
+# Règles de détection des anomalies et alertes.
+x-rules-env: &rules-env
+  RULE_MULTI_STORE_HOURS: ${RULE_MULTI_STORE_HOURS:-48}
+  RULE_REPEATED_CHECKS: ${RULE_REPEATED_CHECKS:-3}
+  RULE_UNKNOWN_BURST: ${RULE_UNKNOWN_BURST:-5}
+  RULE_AFTER_CHECK_DAYS: ${RULE_AFTER_CHECK_DAYS:-30}
+  ALERT_MIN_SEVERITY: ${ALERT_MIN_SEVERITY:-HIGH}
+  APP_URL: ${APP_URL:-}
+  ALERT_EMAILS: ${ALERT_EMAILS:-}
+  SMTP_HOST: ${SMTP_HOST:-}
+  SMTP_PORT: ${SMTP_PORT:-587}
+  SMTP_SECURE: ${SMTP_SECURE:-false}
+  SMTP_USER: ${SMTP_USER:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  SMTP_FROM: ${SMTP_FROM:-}
+  ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      POSTGRES_USER: dvc
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Définissez POSTGRES_PASSWORD dans .env}
+      POSTGRES_DB: dvc
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dvc -d dvc"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  migrate:
+    build: ./backend
+    logging: *logging
+    environment: *backend-env
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["node_modules/.bin/prisma", "migrate", "deploy"]
+
+  api:
+    build: ./backend
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      <<: [*backend-env, *asten-env, *rules-env]
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      ADMIN_NAME: ${ADMIN_NAME:-Administrateur}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-12}
+      SESSION_IDLE_MINUTES: ${SESSION_IDLE_MINUTES:-60}
+      LOGIN_MAX_FAILURES: ${LOGIN_MAX_FAILURES:-5}
+      LOGIN_LOCK_MINUTES: ${LOGIN_LOCK_MINUTES:-15}
+      SWAGGER_ENABLED: ${SWAGGER_ENABLED:-true}
+      SUPERVISOR_CAN_DEACTIVATE: ${SUPERVISOR_CAN_DEACTIVATE:-true}
+      REDEEM_ENABLED: ${REDEEM_ENABLED:-true}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 10s
+
+  worker:
+    build: ./backend
+    restart: unless-stopped
+    logging: *logging
+    stop_grace_period: 20s
+    environment:
+      <<: [*backend-env, *asten-env, *rules-env]
+      ASTEN_SYNC_INTERVAL_SECONDS: ${ASTEN_SYNC_INTERVAL_SECONDS:-60}
+      ASTEN_SYNC_OVERLAP_MINUTES: ${ASTEN_SYNC_OVERLAP_MINUTES:-5}
+      ASTEN_FULL_SYNC_HOURS: ${ASTEN_FULL_SYNC_HOURS:-6}
+      WATCH_DAYS: ${WATCH_DAYS:-30}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    command: ["node", "dist/worker.js"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "const t=+require('fs').readFileSync('/tmp/worker-heartbeat','utf8');process.exit(Date.now()-t<60000?0:1)"]
+      interval: 15s
+      timeout: 3s
+      retries: 4
+      start_period: 20s
+
+  # Simulateur de l'API RPOS (tests et démonstration). Pour la recette ou la production :
+  # ASTEN_URL et ASTEN_TOKEN pointent vers le vrai serveur, ce service reste utilisé par les tests.
+  asten:
+    build: ./backend
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      <<: *backend-env
+      ASTEN_SIM_TOKEN: ${ASTEN_SIM_TOKEN:?Définissez ASTEN_SIM_TOKEN dans .env}
+      ASTEN_DEACTIVATION_SHOP: ${ASTEN_DEACTIVATION_SHOP:-LOY}
+      ASTEN_SIM_SEED: ${ASTEN_SIM_SEED:-true}
+      ASTEN_FAILURE_RATE: ${ASTEN_FAILURE_RATE:-0}
+      ASTEN_LATENCY_MS: ${ASTEN_LATENCY_MS:-0}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    command: ["node", "dist/simulator.js"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  web:
+    build: ./frontend
+    restart: unless-stopped
+    logging: *logging
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      # Interface exposée sur le poste uniquement ; HTTPS par un proxy en production.
+      - "127.0.0.1:${APP_PORT:-8100}:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  # Test de bout en bout contre la pile complète : docker compose --profile test run --rm test
+  test:
+    profiles: ["test"]
+    build: ./backend
+    environment:
+      APP_URL: http://web:8080
+      ASTEN_URL: http://asten:3001
+      ASTEN_SIM_TOKEN: ${ASTEN_SIM_TOKEN}
+      ADMIN_EMAIL: ${ADMIN_EMAIL}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+    depends_on:
+      web:
+        condition: service_healthy
+      worker:
+        condition: service_healthy
+      asten:
+        condition: service_healthy
+    command: ["node", "--test", "test/parcours.test.cjs"]
+
+  # Sauvegarde ponctuelle : docker compose --profile backup run --rm backup
+  backup:
+    profiles: ["backup"]
+    image: postgres:16-alpine
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - ./backups:/backups
+    depends_on:
+      db:
+        condition: service_healthy
+    entrypoint: ["sh", "-c", "pg_dump -h db -U dvc -d dvc -Fc -f /backups/dvc-$$(date +%Y%m%d-%H%M%S).dump && ls -l /backups"]
+
+volumes:
+  postgres:
