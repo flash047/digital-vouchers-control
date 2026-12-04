@@ -51,6 +51,10 @@ describe('import des magasins', () => {
     expect(planStores('Nom;Code;Caisse\nCocody;101;ASTEN', stores)[0]).toMatchObject({ action: 'update', checkoutType: 'ASTEN' });
   });
 
+  it('code à zéro initial écrit ="035" par le modèle : gardé tel quel', () => {
+    expect(planStores('Nom;Code ASTEN\nMagasin 035;="035"', stores)[0]).toMatchObject({ action: 'create', code: '035' });
+  });
+
   it('exige la colonne du nom', () => {
     expect(() => planStores('code;ville\n1;x', stores)).toThrow(/Colonne/);
   });

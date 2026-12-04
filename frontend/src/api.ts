@@ -17,8 +17,8 @@ export type User = {
 };
 
 export type VerificationResponse = {
-  id: string; reference: string; checkedAt: string; result: CheckResult; label: string; acceptable: boolean; caution: boolean; message: string;
-  warnings: string[]; source: 'asten' | 'cache'; store: string | null; redeemable: boolean; checkout?: 'ASTEN' | 'OTHER' | null;
+  id: string; reference: string; checkedAt: string; result: CheckResult; label: string; acceptable: boolean; message: string;
+  source: 'asten' | 'cache'; store: string | null; redeemable: boolean; checkout?: 'ASTEN' | 'OTHER' | null;
   np: {
     id: string; type: number | null; typeLabel: string | null; amount: number; amountType: number; expiresAt: string | null;
     availableFrom: string | null; closureAt: string | null; closureShop: string | null; shops: string[];

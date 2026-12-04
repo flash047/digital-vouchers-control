@@ -94,7 +94,6 @@ function RedeemBox({ verdict, redeem }: { verdict: VerificationResponse; redeem:
     </label>
     <p id="ticket-help" className="small-text muted">{ticket && !valid ? 'Numéro invalide : chiffres, lettres, espace, tiret, barre ou point (40 caractères au plus).' : 'Obligatoire : le bon est rattaché à ce ticket dans les rapports.'}</p>
     <p className="small-text">Le bon sera clôturé chez ASTEN au nom de votre magasin. Ce geste est définitif.</p>
-    {verdict.caution && <p className="small-text"><strong>Votre superviseur doit avoir donné son accord</strong> (bon déjà vérifié dans un autre magasin).</p>}
     <ErrorBox error={redeem.error} />
     <div className="actions">
       <button className="redeem-button" disabled={redeem.pending || !valid}>{redeem.pending ? 'Brûlage en cours…' : 'Oui, brûler le bon'}</button>
@@ -119,15 +118,13 @@ function RedeemedCard({ done }: { done: RedeemResponse }) {
 
 function VerdictCard({ verdict, redeem }: { verdict: VerificationResponse; redeem: RedeemState }) {
   if (redeem.done) return <RedeemedCard done={redeem.done} />;
-  // Utilisable mais déjà jugé utilisable ailleurs : orange, l’hôtesse doit appeler son superviseur avant d’accepter.
-  const caution = verdict.caution;
-  const tone = caution ? 'warning' : resultTone[verdict.result];
+  const tone = resultTone[verdict.result];
   const np = verdict.np;
   return <section className={`verdict verdict-${tone}`} aria-live="assertive">
     <div className="verdict-head">
       <span className="verdict-icon" aria-hidden="true">{tone === 'success' ? '✓' : tone === 'warning' ? '!' : '✕'}</span>
       <div>
-        <h2>{caution ? 'Utilisable, mais appelez votre superviseur avant de l’accepter' : resultHeadline[verdict.result]}</h2>
+        <h2>{resultHeadline[verdict.result]}</h2>
         <p className="mono">{spacedReference(verdict.reference)}</p>
       </div>
       {np && <strong className="verdict-amount">{amountText(np.amount, np.amountType)}</strong>}
@@ -136,7 +133,6 @@ function VerdictCard({ verdict, redeem }: { verdict: VerificationResponse; redee
     {verdict.result === 'NOT_ALLOWED_HERE' && <p className="verdict-stop" role="alert">
       Bon non autorisé dans votre magasin{np?.shops.length ? ` (réservé aux magasins ${np.shops.join(', ')})` : ''} : ne l’acceptez pas et ne le brûlez pas. Votre superviseur est alerté.
     </p>}
-    {verdict.warnings.map((warning) => <p key={warning} className="verdict-alert" role="alert">{warning}</p>)}
     <RedeemBox verdict={verdict} redeem={redeem} />
     {np && <dl className="facts compact">
       {np.typeLabel && <><dt>Type</dt><dd>{np.typeLabel}</dd></>}

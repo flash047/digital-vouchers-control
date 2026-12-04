@@ -17,7 +17,7 @@ import { isStale, readSyncHealthRecord, syncAlertMinutes, SyncHealthRecord, writ
 import { configuredChannels, enqueueAlert, NOTIFICATION_GIVE_UP_MS, notificationBackoffMs, sendAlert, syncDownAlert, syncUpAlert } from './notify';
 import { acceptedNpTypes, AstenClient, astenClientFromEnv } from './rpos/client';
 import { choiceValue, Np } from './rpos/np';
-import { observe, ruleSettings, Source } from './tracking';
+import { observe, Source } from './tracking';
 
 const env = (name: string, fallback: string) => process.env[name]?.trim() || fallback;
 const log = pino({ name: 'worker', level: env('LOG_LEVEL', 'info') });
@@ -41,7 +41,6 @@ const isAccepted = (np: Np) => !Number(np.deleted_at ?? 0) && types.includes(cho
 async function apply(references: string[], nps: Np[], source: Source, now: Date, confirmMissing: boolean) {
   const byReference = new Map<string, Np[]>();
   for (const np of nps.filter(isAccepted)) byReference.set(np.reference, [...(byReference.get(np.reference) ?? []), np]);
-  const settings = ruleSettings();
   const unchanged: string[] = [];
   let changed = 0;
   for (const reference of references) {
@@ -51,7 +50,7 @@ async function apply(references: string[], nps: Np[], source: Source, now: Date,
       unchanged.push(reference);
       continue;
     }
-    if (await observe(db, reference, candidates[0] ?? null, { source, now, settings })) changed += 1;
+    if (await observe(db, reference, candidates[0] ?? null, { source, now })) changed += 1;
     else unchanged.push(reference);
   }
   if (unchanged.length) await db.trackedVoucher.updateMany({ where: { reference: { in: unchanged } }, data: { syncedAt: now } });
@@ -63,13 +62,23 @@ async function incrementalSync() {
   const cursor = await db.syncState.findUnique({ where: { key: SYNC_CURSOR } });
   const since = cursor ? new Date(new Date(cursor.value).getTime() - syncOverlapMs) : new Date(startedAt.getTime() - 86400000);
   const nps: Np[] = [];
-  for (const type of types) nps.push(...await asten.npsUpdatedSince(since, type));
+  let truncated = false;
+  for (const type of types) {
+    const page = await asten.npsUpdatedSince(since, type);
+    truncated ||= !!page.truncated;
+    nps.push(...page);
+  }
   const references = [...new Set(nps.map((np) => np.reference))];
   let changed = 0;
   for (let i = 0; i < references.length; i += 1000) {
     const chunk = references.slice(i, i + 1000);
     const tracked = await db.trackedVoucher.findMany({ where: { reference: { in: chunk } }, select: { reference: true } });
     if (tracked.length) changed += await apply(tracked.map((row) => row.reference), nps, 'synchronisation', startedAt, false);
+  }
+  // Liste incomplète (limite de pages atteinte) : le curseur n'avance pas, la même période est relue au cycle suivant.
+  if (truncated) {
+    log.warn({ since: since.toISOString(), read: nps.length }, 'Synchronisation incomplète (trop de NP modifiés) : curseur conservé');
+    return;
   }
   await db.syncState.upsert({
     where: { key: SYNC_CURSOR }, create: { key: SYNC_CURSOR, value: startedAt.toISOString() }, update: { value: startedAt.toISOString() },

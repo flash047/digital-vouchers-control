@@ -35,21 +35,13 @@ export type AnomalyDraft = {
 export const REOPENABLE: ReadonlySet<AnomalyKind> = new Set(['REUSE_ATTEMPT', 'BLOCKED_PRESENTED', 'USED_NP_REOPENED', 'NOT_ALLOWED_PRESENTED', 'REDEEM_REFUSED']);
 
 export type RuleSettings = {
-  /** Fenêtre de détection d'un même bon vérifié dans plusieurs magasins (heures). */
-  multiStoreHours: number;
-  /** Nombre de vérifications d'un même bon sur 24 h à partir duquel on alerte. */
-  repeatedThreshold: number;
   /** Nombre de références inconnues saisies par un même compte en une heure à partir duquel on alerte. */
   unknownBurstThreshold: number;
-  /** Délai pendant lequel une utilisation en caisse après une vérification « utilisable » est jugée suspecte (jours). */
-  afterCheckDays: number;
 };
 
-export const DEFAULT_RULES: RuleSettings = { multiStoreHours: 48, repeatedThreshold: 3, unknownBurstThreshold: 5, afterCheckDays: 30 };
+export const DEFAULT_RULES: RuleSettings = { unknownBurstThreshold: 5 };
 
 const day = (date: Date) => date.toISOString().slice(0, 10);
-
-export type PastCheck = { at: Date; storeId: string | null; storeName: string | null; result: CheckResult };
 
 export type CheckInput = {
   reference: string;
@@ -61,8 +53,6 @@ export type CheckInput = {
   userName: string;
   closureAt: Date | null;
   closureShop: string | null;
-  /** Vérifications précédentes du même bon (au moins sur la fenêtre multi-magasins), hors vérification courante. */
-  previous: PastCheck[];
   /** Références inconnues déjà saisies par ce compte dans l'heure, hors vérification courante. */
   unknownLastHour: number;
   /** Code ASTEN du magasin et magasins autorisés du bon (bon non autorisé ici). */
@@ -170,7 +160,7 @@ export type Observation = { usage: UsageSummary; expiresAt: Date | null } | null
 const TOLERANCE_MS = 1000;
 const same = (a: Date | null, b: Date | null) => (!a && !b) || (!!a && !!b && Math.abs(a.getTime() - b.getTime()) <= TOLERANCE_MS);
 
-export function watchAnomalies(known: KnownState, observed: Observation, _settings: RuleSettings = DEFAULT_RULES): AnomalyDraft[] {
+export function watchAnomalies(known: KnownState, observed: Observation): AnomalyDraft[] {
   const out: AnomalyDraft[] = [];
   const base = { subject: `ref:${known.reference}`, reference: known.reference };
   const usage = observed?.usage ?? null;

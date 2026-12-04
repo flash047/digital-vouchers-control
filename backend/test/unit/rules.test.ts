@@ -5,7 +5,7 @@ const at = new Date('2026-12-04T10:00:00Z');
 const hoursAgo = (h: number) => new Date(at.getTime() - h * 3600000);
 const check = (extra: Partial<CheckInput> = {}): CheckInput => ({
   reference: '94020000000000000001', result: 'VALID', at, storeId: 'A', storeName: 'Magasin A', userId: 'u1', userName: 'Awa',
-  closureAt: null, closureShop: null, previous: [], unknownLastHour: 0, ...extra,
+  closureAt: null, closureShop: null, unknownLastHour: 0, ...extra,
 });
 const kinds = (input: CheckInput) => checkAnomalies(input).map((anomaly) => `${anomaly.kind}:${anomaly.severity}`);
 
@@ -17,13 +17,6 @@ describe('anomalies à la vérification', () => {
   it('bon déjà utilisé ou désactivé présenté : alerte grave', () => {
     expect(kinds(check({ result: 'USED', closureAt: hoursAgo(30), closureShop: '1024' }))).toEqual(['REUSE_ATTEMPT:HIGH']);
     expect(kinds(check({ result: 'DEACTIVATED', closureAt: hoursAgo(30), closureShop: 'LOY' }))).toEqual(['BLOCKED_PRESENTED:HIGH']);
-  });
-
-  it('bon utilisable vérifié dans plusieurs magasins ou plusieurs fois : aucune alerte', () => {
-    const elsewhere = [{ at: hoursAgo(3), storeId: 'B', storeName: 'Magasin B', result: 'VALID' as const }, { at: hoursAgo(2), storeId: 'C', storeName: 'Magasin C', result: 'VALID' as const }];
-    expect(kinds(check({ previous: elsewhere }))).toEqual([]);
-    const repeated = [hoursAgo(1), hoursAgo(2), hoursAgo(3)].map((date) => ({ at: date, storeId: 'A', storeName: 'Magasin A', result: 'VALID' as const }));
-    expect(kinds(check({ previous: repeated }))).toEqual([]);
   });
 
   it('série de références inconnues saisies par un même compte', () => {

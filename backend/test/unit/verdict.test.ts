@@ -87,7 +87,9 @@ describe('numéro de ticket de caisse (obligatoire pour brûler)', () => {
 describe('référence masquée pour les hôtesses', () => {
   it('4 premiers et 4 derniers caractères visibles, façon carte bancaire', () => {
     expect(maskReference('94020588147698140203')).toBe(`9402${'•'.repeat(12)}0203`);
-    expect(maskReference('ABCDEFGH')).toBe('••••EFGH');
-    expect(maskReference('123')).toBe('•••');
+    expect(maskReference('ABCDEFGH')).toBe('••••••GH'); // au plus un tiers visible
+    expect(maskReference('AB12CD')).toBe('••••CD');
+    expect(maskReference('123')).toBe('••3');
+    expect(maskReference('12')).toBe('••');
   });
 });

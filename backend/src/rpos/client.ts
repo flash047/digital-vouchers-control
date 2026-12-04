@@ -86,8 +86,11 @@ export class AstenClient {
     return { status: response.status, body: parsed as T };
   }
 
-  /** Lit toutes les pages d'une liste, sans suivre de lien vers un autre serveur. */
-  private async listAll<T>(first: URL, maxPages = 20): Promise<T[]> {
+  /**
+   * Lit toutes les pages d'une liste, sans suivre de lien vers un autre serveur. truncated : la limite de pages a été
+   * atteinte alors qu'il restait des pages (liste incomplète).
+   */
+  private async listAll<T>(first: URL, maxPages = 20): Promise<T[] & { truncated?: boolean }> {
     const items: T[] = [];
     let next: URL | null = first;
     for (let page = 0; next && page < maxPages; page++) {
@@ -109,7 +112,7 @@ export class AstenClient {
         if (next && next.host !== this.base.host) next = new URL(next.pathname + next.search, this.base);
       }
     }
-    return items;
+    return Object.assign(items, { truncated: next !== null });
   }
 
   /**
@@ -140,7 +143,7 @@ export class AstenClient {
    * NP de ce type modifiés depuis une date (filtre updated_at_0, vérifié sur la recette : updated_at change à chaque
    * clôture ou réouverture). Base de la synchronisation incrémentale.
    */
-  npsUpdatedSince(since: Date, npType: number, maxPages = 200): Promise<Np[]> {
+  npsUpdatedSince(since: Date, npType: number, maxPages = 200): Promise<Np[] & { truncated?: boolean }> {
     return this.listAll<Np>(this.url(this.npPath, {
       np_type: String(npType), updated_at_0: since.toISOString().slice(0, 19), page_size: '500',
     }), maxPages);

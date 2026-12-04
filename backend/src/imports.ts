@@ -53,6 +53,9 @@ const key = (value: string) => value.normalize('NFD').replace(/\p{M}/gu, '').toL
 
 type Columns<K extends string> = Record<K, string[]>;
 
+/** Valeur écrite ="035" (modèle téléchargé, pour qu'Excel garde le zéro initial) : on garde 035. */
+const unformula = (value: string) => value.match(/^="(.*)"$/)?.[1] ?? value;
+
 /** Lignes du fichier sous forme d'objets, numérotées comme dans le tableur (ligne 1 = en-tête). */
 export function readTable<K extends string>(text: string, columns: Columns<K>, required: NoInfer<K>[]): { line: number; values: Record<K, string> }[] {
   const rows = parseCsv(text);
@@ -65,7 +68,7 @@ export function readTable<K extends string>(text: string, columns: Columns<K>, r
   if (rows.length - 1 > MAX_ROWS) throw new BadRequestException(`Fichier trop long : ${MAX_ROWS} lignes au maximum par import.`);
   return rows.slice(1).map((cells, i) => {
     const values = {} as Record<K, string>;
-    for (const name of Object.keys(columns) as K[]) values[name] = index[name] >= 0 ? (cells[index[name]] ?? '').trim() : '';
+    for (const name of Object.keys(columns) as K[]) values[name] = index[name] >= 0 ? unformula((cells[index[name]] ?? '').trim()) : '';
     return { line: i + 2, values };
   });
 }

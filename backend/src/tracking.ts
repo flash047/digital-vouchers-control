@@ -16,10 +16,7 @@ const int = (name: string, fallback: number) => {
 
 export function ruleSettings(): RuleSettings {
   return {
-    multiStoreHours: int('RULE_MULTI_STORE_HOURS', DEFAULT_RULES.multiStoreHours),
-    repeatedThreshold: int('RULE_REPEATED_CHECKS', DEFAULT_RULES.repeatedThreshold),
     unknownBurstThreshold: int('RULE_UNKNOWN_BURST', DEFAULT_RULES.unknownBurstThreshold),
-    afterCheckDays: int('RULE_AFTER_CHECK_DAYS', DEFAULT_RULES.afterCheckDays),
   };
 }
 
@@ -67,7 +64,6 @@ export type ObserveOptions = {
   now: Date;
   /** Vérification en magasin (crée le suivi au besoin, met à jour la dernière vérification). */
   check?: { storeId: string | null; storeName: string | null; storeCode?: string | null; valid: boolean };
-  settings?: RuleSettings;
 };
 
 /**
@@ -95,7 +91,7 @@ export async function observe(db: PrismaClient, reference: string, np: Np | null
     // Vérification « utilisable » en cours (ou bon brûlé) : elle devient la dernière vérification de référence.
     ...(check?.valid ? { lastValidCheckAt: now, lastValidCheckStore: check.storeName, lastValidCheckShop: check.storeCode ?? null } : {}),
   };
-  const anomalies = watchAnomalies(known, usage ? { usage, expiresAt } : null, options.settings ?? ruleSettings());
+  const anomalies = watchAnomalies(known, usage ? { usage, expiresAt } : null);
   if (tracked && fingerprint === tracked.fingerprint && !anomalies.length && !check) return false;
 
   const firstUse = !known.firstUseAt && usage?.state === 'used' ? { firstUseAt: usage.at, firstUseShop: usage.shop } : {};

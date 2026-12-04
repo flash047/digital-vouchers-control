@@ -25,7 +25,8 @@ async function readText(file: File): Promise<string> {
   try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { return new TextDecoder('windows-1252').decode(bytes); }
 }
 
-const cell = (value: string) => /[;"\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+/** Code à zéro initial (« 035 ») écrit ="035" : Excel le garde tel quel à l'ouverture (sinon il devient 35). */
+const cell = (value: string) => /^0\d+$/.test(value) ? `="${value}"` : /[;"\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
 /** CSV point-virgule avec BOM : s'ouvre directement dans Excel, accents compris. */
 function download(name: string, rows: string[][]) {
   const blob = new Blob([String.fromCharCode(0xfeff) + rows.map((row) => row.map(cell).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
@@ -38,7 +39,7 @@ function download(name: string, rows: string[][]) {
 
 const storeTemplate = [['Nom', 'Code ASTEN', 'Ville', 'Type de caisse'], ['PROSUMA Cocody Angré', '035', 'Abidjan', 'Autre'], ['PROSUMA Bouaké Centre', '205', 'Bouaké', 'ASTEN']];
 const userTemplate = [['E-mail', 'Nom complet', 'Rôle', 'Magasin'],
-  ['awa.kone@exemple.ci', 'Awa Koné', 'Hôtesse', '101'], ['jean.kouassi@exemple.ci', 'Jean Kouassi', 'RAF', '101'], ['marie.yao@exemple.ci', 'Marie Yao', 'Superviseur', '']];
+  ['awa.kone@exemple.ci', 'Awa Koné', 'Hôtesse', '035'], ['jean.kouassi@exemple.ci', 'Jean Kouassi', 'RAF', '205'], ['marie.yao@exemple.ci', 'Marie Yao', 'Superviseur', '']];
 
 /* ---------- Une étape d'import ---------- */
 
@@ -118,7 +119,7 @@ export function ImportPage() {
 
     <ImportStep<StoreLine, Plan<StoreLine>> step={1} title="Magasins" endpoint="imports/stores"
       template={['modele-magasins.csv', storeTemplate]}
-      help={<>Colonnes : <strong>Nom</strong> (obligatoire), <strong>Code ASTEN</strong> (le code magasin des « magasins autorisés » des bons et de la clôture), <strong>Ville</strong>, <strong>Type de caisse</strong> (ASTEN ou Autre ; Autre par défaut : seuls ces magasins brûlent les bons dans l’application).
+      help={<>Colonnes : <strong>Nom</strong> (obligatoire), <strong>Code ASTEN</strong> (le code magasin des « magasins autorisés » des bons et de la clôture), <strong>Ville</strong>, <strong>Type de caisse</strong> (ASTEN ou Autre ; Autre par défaut : seuls ces magasins brûlent les bons dans l’application). Codes à zéro initial (035) : gardez le modèle tel quel ou formatez la colonne en « Texte », sinon Excel écrit 35.
         Un magasin déjà présent (même code, sinon même nom) est mis à jour.</>}
       columns={['Nom', 'Code ASTEN', 'Ville', 'Caisse']}
       row={(line) => [line.name, <span className="mono">{line.code ?? '—'}</span>, line.city ?? '—', line.checkoutType === 'ASTEN' ? 'ASTEN' : line.checkoutType ? 'Autre' : '—']}

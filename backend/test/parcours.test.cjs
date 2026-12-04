@@ -125,7 +125,7 @@ test('parcours complet Digital Vouchers Control', async (t) => {
     assert.equal(ok.data.result, 'VALID');
     assert.equal(ok.data.acceptable, true);
     assert.equal(ok.data.np.amount, 25000);
-    assert.deepEqual(ok.data.warnings, []);
+    assert.equal(ok.data.warnings, undefined, 'plus d’avertissement au comptoir');
     // Référence saisie avec des espaces : normalisée.
     const spaced = await hostessA.post('verifications', { reference: refs.valid.ref.replace(/(.{4})/g, '$1 ') });
     // Référence masquée façon carte bancaire pour l’hôtesse ; complète pour le superviseur.
@@ -165,8 +165,7 @@ test('parcours complet Digital Vouchers Control', async (t) => {
   await t.test('bon utilisable vérifié dans deux magasins : ni avertissement ni alerte', async () => {
     const second = await hostessB.post('verifications', { reference: refs.valid.ref });
     assert.equal(second.data.result, 'VALID');
-    assert.deepEqual(second.data.warnings, []);
-    assert.equal(second.data.caution, false);
+    assert.equal(second.data.warnings, undefined);
     await hostessB.post('verifications', { reference: refs.valid.ref });
     assert.deepEqual(await anomaliesOf(refs.valid.ref), [], 'aucune anomalie pour un bon utilisable');
   });

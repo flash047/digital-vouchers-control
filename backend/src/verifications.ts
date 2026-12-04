@@ -16,7 +16,7 @@ import { AppRequest, Audit, AuthUser, clientIp, CurrentUser, Page, PageQuery, pa
 import { PrismaService } from './prisma.service';
 import { acceptedNpTypes, AstenClient, astenClientFromEnv, deactivationShop } from './rpos/client';
 import { AstenError, choiceValue, Np, npUsage } from './rpos/np';
-import { checkAnomalies, PastCheck, redeemRefused, redeemUnconfirmed } from './rules';
+import { checkAnomalies, redeemRefused, redeemUnconfirmed } from './rules';
 import { observe, recordAnomaly, ruleSettings } from './tracking';
 import { computeVerdict, frDateTime, maskReference, normalizeReference, normalizeTicket, Verdict } from './verdict';
 
@@ -112,12 +112,6 @@ export class VoucherService {
       };
     }
 
-    const previousRows = await this.db.verification.findMany({
-      where: { reference, at: { gte: new Date(now.getTime() - Math.max(settings.multiStoreHours, 24) * 3600000) } },
-      orderBy: { at: 'desc' }, take: 50, select: { at: true, storeId: true, result: true, store: { select: { name: true } } },
-    });
-    const previous: PastCheck[] = previousRows.map((row) => ({ at: row.at, storeId: row.storeId, storeName: row.store?.name ?? null, result: row.result }));
-
     const np = verdict.np;
     const saved = await this.db.verification.create({
       data: {
@@ -133,14 +127,14 @@ export class VoucherService {
     try {
       if (found && verdict.result !== 'AMBIGUOUS') {
         const chosen = np ? found.find((item) => item.id === np.id) ?? null : null;
-        await observe(this.db, reference, chosen, { source: 'verification', now, settings, check: { storeId: user.storeId, storeName: user.storeName, storeCode: user.storeCode, valid: verdict.result === 'VALID' } });
+        await observe(this.db, reference, chosen, { source: 'verification', now, check: { storeId: user.storeId, storeName: user.storeName, storeCode: user.storeCode, valid: verdict.result === 'VALID' } });
       }
       const unknownLastHour = verdict.result === 'UNKNOWN'
         ? await this.db.verification.count({ where: { userId: user.id, result: 'UNKNOWN', at: { gte: new Date(now.getTime() - 3600000), lt: now } } })
         : 0;
       const drafts = checkAnomalies({
         reference, result: verdict.result, at: now, storeId: user.storeId, storeName: user.storeName, userId: user.id, userName: user.fullName,
-        closureAt: np?.closureAt ?? null, closureShop: np?.closureShop ?? null, previous, unknownLastHour, storeCode: user.storeCode, shops: np?.shops ?? [],
+        closureAt: np?.closureAt ?? null, closureShop: np?.closureShop ?? null, unknownLastHour, storeCode: user.storeCode, shops: np?.shops ?? [],
       }, settings);
       for (const draft of drafts) await recordAnomaly(this.db, draft, now, user.storeId);
     } catch (error) {
@@ -149,8 +143,7 @@ export class VoucherService {
 
     return {
       id: saved.id.toString(), reference: shown(user, reference), checkedAt: now, result: verdict.result, label: RESULT_LABEL[verdict.result],
-      // Pas d'avertissement « déjà vérifié ailleurs » : le verdict ASTEN suffit (champs gardés pour l'API).
-      acceptable: verdict.acceptable, caution: false, message: verdict.message, warnings: [] as string[], source: saved.source,
+      acceptable: verdict.acceptable, message: verdict.message, source: saved.source,
       redeemable: verdict.result === 'VALID' && redeemEnabled() && !!user.storeCode && canRedeem(user) && user.storeCheckout === 'OTHER',
       checkout: user.storeCheckout,
       store: user.storeName, np: np ?? null, lastKnown,
@@ -261,6 +254,8 @@ export class VoucherService {
       await this.settleStale(existing);
       return this.lockRedemption(reference, data, false);
     }
+    // Le brûlage concurrent vient de se terminer sans succès (refusé, échoué) : le verrou est libre, on réessaie une fois.
+    if (!existing && retry) return this.lockRedemption(reference, data, false);
     throw new ConflictException('Ce bon est en train d’être brûlé sur un autre poste. Patientez, puis vérifiez-le de nouveau.');
   }
 
