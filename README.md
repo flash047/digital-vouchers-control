@@ -32,6 +32,8 @@ Les contrôles suivent l’ordre de la caisse RPOS : clôture, date de disponibi
 
 ## Brûler un bon
 
+**Type de caisse du magasin** (Magasins → Modifier, ou colonne `Type de caisse` de l’import) : **Autre** (par défaut) = les bons se brûlent dans l’application ; **ASTEN** = l’hôtesse vérifie le bon mais le brûlage se fait en l’encaissant sur la caisse ASTEN (pas de bouton « Brûler », refus côté serveur). Pour une hôtesse, la référence du bon est affichée **masquée** façon carte bancaire (`9402 •••• •••• •••• 0203`) ; les autres rôles la voient en entier.
+
 Quand le bon est **utilisable dans son magasin**, l’hôtesse appuie sur **Brûler le bon**, saisit le **numéro du ticket de caisse (obligatoire)** puis confirme, au moment de l’accepter. Sans numéro de ticket valide (1 à 40 caractères : chiffres, lettres, espace, `-`, `/`, `.`), rien n’est brûlé. L’application :
 
 1. relit le bon chez ASTEN et refait tous les contrôles pour le magasin de l’hôtesse ;
@@ -148,7 +150,7 @@ Dans `.env` : `ASTEN_URL` et `ASTEN_TOKEN` fournis par ASTEN (le simulateur rest
 | Niveau | Contenu | Quand |
 |---|---|---|
 | Unitaires (Vitest : 60 backend, 3 frontend) | verdicts (ordre caisse, magasins en texte, doublons, autres types), règles d’anomalies, import CSV, client RPOS (pagination, redirection d’hôte refusée, erreurs), moteur du simulateur, sécurité, alertes | à chaque construction d’image (une image qui échoue aux tests n’existe pas) |
-| Bout en bout (`node --test`, 18 scénarios) | rôles et CSRF, verdicts, **RAF** (vérifie sans brûler, CA de son seul magasin, PDF), **brûlage** (clôture au nom du magasin, refus ailleurs, double brûlage simultané, bon non autorisé alerté), réutilisation, **bon utilisable sans alerte** (plusieurs magasins, vérifié puis utilisé en caisse ASTEN), réouverture + reclôture, classement, désactivation, doublon, périmètre des superviseurs, export, **import CSV** (aperçu, tout ou rien, mots de passe non journalisés), journal, magasin désactivé | CI + avant livraison |
+| Bout en bout (`node --test`, 19 scénarios) | rôles et CSRF, verdicts, **RAF** (vérifie sans brûler, CA de son seul magasin, PDF), **brûlage** (clôture au nom du magasin, refus ailleurs, double brûlage simultané, bon non autorisé alerté), réutilisation, **bon utilisable sans alerte** (plusieurs magasins, vérifié puis utilisé en caisse ASTEN), réouverture + reclôture, classement, désactivation, doublon, périmètre des superviseurs, export, **import CSV** (aperçu, tout ou rien, mots de passe non journalisés), journal, magasin désactivé | CI + avant livraison |
 
 Lancer le test de bout en bout dans un projet isolé (données détruites à la fin) :
 

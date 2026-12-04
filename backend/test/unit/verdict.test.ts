@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Np } from '../../src/rpos/np';
 import { npUsage, observationFingerprint } from '../../src/rpos/np';
-import { computeVerdict, normalizeReference, normalizeTicket } from '../../src/verdict';
+import { computeVerdict, maskReference, normalizeReference, normalizeTicket } from '../../src/verdict';
 
 const now = new Date('2026-12-04T10:00:00Z');
 const context = { storeCode: '2001', acceptedTypes: [4], deactivationShop: 'LOY', now };
@@ -81,5 +81,13 @@ describe('numéro de ticket de caisse (obligatoire pour brûler)', () => {
   });
   it('refuse vide, trop long ou caractères inattendus', () => {
     for (const bad of ['', '   ', '-123', 'x'.repeat(41), '12<script>', undefined, 42]) expect(normalizeTicket(bad)).toBeNull();
+  });
+});
+
+describe('référence masquée pour les hôtesses', () => {
+  it('4 premiers et 4 derniers caractères visibles, façon carte bancaire', () => {
+    expect(maskReference('94020588147698140203')).toBe(`9402${'•'.repeat(12)}0203`);
+    expect(maskReference('ABCDEFGH')).toBe('••••EFGH');
+    expect(maskReference('123')).toBe('•••');
   });
 });

@@ -128,7 +128,11 @@ test('parcours complet Digital Vouchers Control', async (t) => {
     assert.deepEqual(ok.data.warnings, []);
     // Référence saisie avec des espaces : normalisée.
     const spaced = await hostessA.post('verifications', { reference: refs.valid.ref.replace(/(.{4})/g, '$1 ') });
-    assert.equal(spaced.data.reference, refs.valid.ref);
+    // Référence masquée façon carte bancaire pour l’hôtesse ; complète pour le superviseur.
+    const masked = `${refs.valid.ref.slice(0, 4)}${"•".repeat(refs.valid.ref.length - 8)}${refs.valid.ref.slice(-4)}`;
+    assert.equal(spaced.data.reference, masked);
+    assert.equal((await supervisor.post("verifications", { reference: refs.valid.ref })).data.reference, refs.valid.ref);
+    assert.ok((await hostessA.get("verifications/mine")).data.every((row) => row.reference.includes("•")), "historique de l’hôtesse masqué");
 
     refs.used = await createNp();
     await checkout(refs.used.id, '1024', iso(-1));
@@ -256,8 +260,9 @@ test('parcours complet Digital Vouchers Control', async (t) => {
     assert.ok(!kinds.includes('USED_AFTER_CHECK'), kinds.join());
     assert.ok(kinds.includes('REUSE_ATTEMPT'), kinds.join());
     const mine = await hostessA.get('verifications/mine');
-    assert.ok(mine.data.find((row) => row.reference === refs.burn.ref).redeemedAt);
-    assert.equal(mine.data.find((row) => row.reference === refs.burn.ref).ticketNumber, ticket);
+    const burntRow = mine.data.find((row) => row.reference === `${refs.burn.ref.slice(0, 4)}${"•".repeat(refs.burn.ref.length - 8)}${refs.burn.ref.slice(-4)}`);
+    assert.ok(burntRow.redeemedAt);
+    assert.equal(burntRow.ticketNumber, ticket);
     const sheet = await supervisor.get(`vouchers/${refs.burn.ref}`);
     assert.equal(sheet.data.redemptions[0].status, 'DONE');
     assert.equal(sheet.data.redemptions[0].ticketNumber, ticket);
@@ -290,6 +295,26 @@ test('parcours complet Digital Vouchers Control', async (t) => {
     assert.ok(dashboard.data.redeemedToday.count >= 3);
     const audit = await admin.get('audit?action=voucher.redeem');
     assert.ok(audit.data.items.length >= 3);
+  });
+
+  await t.test('magasin à caisse ASTEN : l’hôtesse vérifie, le brûlage se fait en caisse ASTEN', async () => {
+    const created = await admin.post('stores', { name: `E2E Caisse ASTEN ${run}`, code: `C${run}`, checkoutType: 'ASTEN' });
+    assert.equal(created.status, 201, JSON.stringify(created.data));
+    assert.equal(created.data.checkoutType, 'ASTEN');
+    assert.equal((await admin.post('stores', { name: `E2E Caisse X ${run}`, checkoutType: 'CYRUS' })).status, 400);
+    const hostessC = await account(admin, 'HOSTESS', created.data.id, 'hotesse-c');
+    const np = await createNp();
+    const seen = await hostessC.post('verifications', { reference: np.ref });
+    assert.equal(seen.data.result, 'VALID');
+    assert.equal(seen.data.redeemable, false, 'pas de brûlage dans l’application');
+    assert.equal(seen.data.checkout, 'ASTEN');
+    const refused = await hostessC.post(`verifications/redeem/${np.ref}`, { ticketNumber: `T-${run}-${++tickets}` });
+    assert.equal(refused.status, 403);
+    assert.match(refused.data.message, /caisse ASTEN/);
+    assert.equal((await asten('GET', `${np.id}/`)).data.closure_date, null, 'bon non clôturé');
+    // Repassé en « autre caisse » : le brûlage devient possible.
+    await admin.patch(`stores/${created.data.id}`, { checkoutType: 'OTHER' });
+    assert.equal((await hostessC.post('verifications', { reference: np.ref })).data.redeemable, true);
   });
 
   await t.test('RAF du magasin : vérifie sans brûler, CA des bons brûlés, récapitulatif PDF, périmètre', async () => {

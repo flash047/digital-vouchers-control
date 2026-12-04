@@ -6,7 +6,7 @@ import { ErrorBox, PageHeader, Tone } from '../ui';
 
 /* ---------- Types renvoyés par l'API ---------- */
 
-type StoreLine = { line: number; name: string; code: string | null; city: string | null; action: 'create' | 'update' | 'unchanged' | 'error'; errors: string[] };
+type StoreLine = { line: number; name: string; code: string | null; city: string | null; checkoutType: 'ASTEN' | 'OTHER' | null; action: 'create' | 'update' | 'unchanged' | 'error'; errors: string[] };
 type UserLine = { line: number; email: string; fullName: string; role: Role | null; storeName: string | null; action: 'create' | 'existing' | 'error'; errors: string[] };
 type Plan<L> = { lines: L[]; summary: Record<string, number> };
 type Created = User & { temporaryPassword: string };
@@ -36,7 +36,7 @@ function download(name: string, rows: string[][]) {
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
 
-const storeTemplate = [['Nom', 'Code ASTEN', 'Ville'], ['PROSUMA Cocody Angré', '101', 'Abidjan'], ['PROSUMA Bouaké Centre', '205', 'Bouaké']];
+const storeTemplate = [['Nom', 'Code ASTEN', 'Ville', 'Type de caisse'], ['PROSUMA Cocody Angré', '035', 'Abidjan', 'Autre'], ['PROSUMA Bouaké Centre', '205', 'Bouaké', 'ASTEN']];
 const userTemplate = [['E-mail', 'Nom complet', 'Rôle', 'Magasin'],
   ['awa.kone@exemple.ci', 'Awa Koné', 'Hôtesse', '101'], ['jean.kouassi@exemple.ci', 'Jean Kouassi', 'RAF', '101'], ['marie.yao@exemple.ci', 'Marie Yao', 'Superviseur', '']];
 
@@ -118,10 +118,10 @@ export function ImportPage() {
 
     <ImportStep<StoreLine, Plan<StoreLine>> step={1} title="Magasins" endpoint="imports/stores"
       template={['modele-magasins.csv', storeTemplate]}
-      help={<>Colonnes : <strong>Nom</strong> (obligatoire), <strong>Code ASTEN</strong> (le code magasin des « magasins autorisés » des bons et de la clôture), <strong>Ville</strong>.
+      help={<>Colonnes : <strong>Nom</strong> (obligatoire), <strong>Code ASTEN</strong> (le code magasin des « magasins autorisés » des bons et de la clôture), <strong>Ville</strong>, <strong>Type de caisse</strong> (ASTEN ou Autre ; Autre par défaut : seuls ces magasins brûlent les bons dans l’application).
         Un magasin déjà présent (même code, sinon même nom) est mis à jour.</>}
-      columns={['Nom', 'Code ASTEN', 'Ville']}
-      row={(line) => [line.name, <span className="mono">{line.code ?? '—'}</span>, line.city ?? '—']}
+      columns={['Nom', 'Code ASTEN', 'Ville', 'Caisse']}
+      row={(line) => [line.name, <span className="mono">{line.code ?? '—'}</span>, line.city ?? '—', line.checkoutType === 'ASTEN' ? 'ASTEN' : line.checkoutType ? 'Autre' : '—']}
       onDone={() => void client.invalidateQueries({ queryKey: ['stores'] })} />
 
     <ImportStep<UserLine, Plan<UserLine> & { created: Created[] }> step={2} title="Comptes" endpoint="imports/users"

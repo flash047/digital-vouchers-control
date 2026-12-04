@@ -16,9 +16,9 @@ import { AppRequest, Audit, AuthUser, clientIp, CurrentUser, Page, PageQuery, pa
 import { PrismaService } from './prisma.service';
 import { acceptedNpTypes, AstenClient, astenClientFromEnv, deactivationShop } from './rpos/client';
 import { AstenError, choiceValue, Np, npUsage } from './rpos/np';
-import { checkAnomalies, counterWarnings, PastCheck, redeemRefused, redeemUnconfirmed } from './rules';
+import { checkAnomalies, PastCheck, redeemRefused, redeemUnconfirmed } from './rules';
 import { observe, recordAnomaly, ruleSettings } from './tracking';
-import { computeVerdict, frDateTime, normalizeReference, normalizeTicket, Verdict } from './verdict';
+import { computeVerdict, frDateTime, maskReference, normalizeReference, normalizeTicket, Verdict } from './verdict';
 
 const trim = ({ value }: { value: unknown }) => typeof value === 'string' ? value.trim() : value;
 
@@ -48,6 +48,8 @@ export const storeScope = (user: AuthUser): string | undefined => user.role === 
 export const redeemEnabled = () => process.env.REDEEM_ENABLED?.trim() !== 'false';
 /** Le RAF contrôle les bons et suit le chiffre d’affaires, il ne les brûle pas (séparation des tâches : le brûlage se fait au comptoir). */
 export const canRedeem = (user: AuthUser) => user.role !== 'RAF';
+/** Référence renvoyée à l'utilisateur : masquée façon carte bancaire pour une hôtesse, complète pour les autres rôles. */
+const shown = (user: Pick<AuthUser, 'role'>, reference: string) => user.role === 'HOSTESS' ? maskReference(reference) : reference;
 const errorText = (error: unknown) => error instanceof Error ? error.message : String(error);
 
 
@@ -115,7 +117,6 @@ export class VoucherService {
       orderBy: { at: 'desc' }, take: 50, select: { at: true, storeId: true, result: true, store: { select: { name: true } } },
     });
     const previous: PastCheck[] = previousRows.map((row) => ({ at: row.at, storeId: row.storeId, storeName: row.store?.name ?? null, result: row.result }));
-    const { warnings, caution } = counterWarnings({ result: verdict.result, storeId: user.storeId, previous, now }, settings);
 
     const np = verdict.np;
     const saved = await this.db.verification.create({
@@ -147,9 +148,11 @@ export class VoucherService {
     }
 
     return {
-      id: saved.id.toString(), reference, checkedAt: now, result: verdict.result, label: RESULT_LABEL[verdict.result],
-      acceptable: verdict.acceptable, caution, message: verdict.message, warnings, source: saved.source,
-      redeemable: verdict.result === 'VALID' && redeemEnabled() && !!user.storeCode && canRedeem(user),
+      id: saved.id.toString(), reference: shown(user, reference), checkedAt: now, result: verdict.result, label: RESULT_LABEL[verdict.result],
+      // Pas d'avertissement « déjà vérifié ailleurs » : le verdict ASTEN suffit (champs gardés pour l'API).
+      acceptable: verdict.acceptable, caution: false, message: verdict.message, warnings: [] as string[], source: saved.source,
+      redeemable: verdict.result === 'VALID' && redeemEnabled() && !!user.storeCode && canRedeem(user) && user.storeCheckout === 'OTHER',
+      checkout: user.storeCheckout,
       store: user.storeName, np: np ?? null, lastKnown,
     };
   }
@@ -166,6 +169,7 @@ export class VoucherService {
     if (!reference) throw new BadRequestException('Référence invalide.');
     if (!canRedeem(user)) throw new ForbiddenException('Le RAF vérifie les bons mais ne les brûle pas : le brûlage se fait au comptoir par l’hôtesse.');
     if (!user.storeId || !user.storeCode) throw new ForbiddenException('Seul un compte rattaché à un magasin peut brûler un bon.');
+    if (user.storeCheckout !== 'OTHER') throw new ForbiddenException('Ce magasin est équipé d’une caisse ASTEN : le bon se brûle en l’encaissant sur la caisse ASTEN, pas dans l’application.');
     const ticketNumber = normalizeTicket(rawTicket);
     if (!ticketNumber) throw new BadRequestException('Saisissez le numéro du ticket de caisse avant de brûler le bon.');
     const storeId = user.storeId;
@@ -218,7 +222,7 @@ export class VoucherService {
         source: 'brulage', now: new Date(), check: { storeId, storeName: user.storeName, storeCode, valid: true },
       }));
       this.logger.log({ reference, store: storeCode, ticket: ticketNumber, by: user.email }, 'Bon brûlé');
-      return { reference, redeemed: true, redeemedAt: closureAt, amount: np.amount, amountType: np.amountType, store: user.storeName, storeCode, ticketNumber };
+      return { reference: shown(user, reference), redeemed: true, redeemedAt: closureAt, amount: np.amount, amountType: np.amountType, store: user.storeName, storeCode, ticketNumber };
     }
 
     // Rien n'a été clôturé : ASTEN a refusé (bon utilisé entre-temps, magasin refusé…) et la relecture montre le bon ouvert.
@@ -398,7 +402,7 @@ export class VerificationsController {
       const first = !seen.has(row.reference);
       seen.add(row.reference);
       const burn = first ? burnt.get(row.reference) : undefined;
-      return { ...serialize(row), redeemedAt: burn?.closureAt ?? null, ticketNumber: burn?.ticketNumber ?? null };
+      return { ...serialize(row), reference: shown(user, row.reference), redeemedAt: burn?.closureAt ?? null, ticketNumber: burn?.ticketNumber ?? null };
     });
   }
 

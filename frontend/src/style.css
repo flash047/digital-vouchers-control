@@ -293,3 +293,5 @@ tfoot th.num { text-align: right; }
 .row-error td { background: var(--danger-soft); }
 .error-text { color: var(--danger); }
 .import-passwords { border-left: 4px solid var(--warning, #b54708); }
+.redeem-asten { background: var(--info-soft); color: var(--info); border-radius: 8px; padding: .8rem 1rem; }
+.redeem-asten p { margin: 0; }

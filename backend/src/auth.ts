@@ -148,7 +148,7 @@ export class AuthService implements OnApplicationBootstrap, OnModuleDestroy {
     return {
       id: user.id, email: user.email, fullName: user.fullName, role: user.role,
       mustChangePassword: user.mustChangePassword, sessionId: session.id,
-      storeId: user.storeId, storeName: user.store?.name ?? null, storeCode: user.store?.code ?? null,
+      storeId: user.storeId, storeName: user.store?.name ?? null, storeCode: user.store?.code ?? null, storeCheckout: user.store?.checkoutType ?? null,
     };
   }
 

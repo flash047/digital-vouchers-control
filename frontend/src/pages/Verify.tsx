@@ -67,6 +67,11 @@ function RedeemBox({ verdict, redeem }: { verdict: VerificationResponse; redeem:
   const [ticket, setTicket] = useState('');
   const ticketInput = useRef<HTMLInputElement>(null);
   useEffect(() => { if (confirming) ticketInput.current?.focus(); }, [confirming]);
+  if (verdict.result === 'VALID' && verdict.checkout === 'ASTEN' && !redeem.done) {
+    return <div className="redeem redeem-asten">
+      <p><strong>Encaissez ce bon sur la caisse ASTEN.</strong> Votre magasin est équipé d’une caisse ASTEN : c’est elle qui brûle le bon, pas cette application.</p>
+    </div>;
+  }
   if (!verdict.redeemable || redeem.done) return null;
   const np = verdict.np!;
   if (!confirming) {
@@ -200,7 +205,7 @@ export function VerifyPage() {
     </form>
 
     <ErrorBox error={verify.error} />
-    {verify.data && <VerdictCard key={verify.data.id} verdict={verify.data} redeem={{ pending: redeem.isPending, error: redeem.error, done: redeem.data ?? null, run: (ticketNumber) => redeem.mutate({ reference: verify.data!.reference, ticketNumber }) }} />}
+    {verify.data && <VerdictCard key={verify.data.id} verdict={verify.data} redeem={{ pending: redeem.isPending, error: redeem.error, done: redeem.data ?? null, run: (ticketNumber) => redeem.mutate({ reference: verify.variables!, ticketNumber }) }} />}
 
     <section className="card flush">
       <h2>Mes vérifications d’aujourd’hui</h2>

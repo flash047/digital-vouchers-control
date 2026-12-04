@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkAnomalies, CheckInput, counterWarnings, KnownState, redeemRefused, REOPENABLE, watchAnomalies } from '../../src/rules';
+import { checkAnomalies, CheckInput, KnownState, redeemRefused, REOPENABLE, watchAnomalies } from '../../src/rules';
 
 const at = new Date('2026-12-04T10:00:00Z');
 const hoursAgo = (h: number) => new Date(at.getTime() - h * 3600000);
@@ -34,17 +34,6 @@ describe('anomalies à la vérification', () => {
 
   it('référence en double chez ASTEN', () => {
     expect(kinds(check({ result: 'AMBIGUOUS' }))).toEqual(['DUPLICATE_REFERENCE:MEDIUM']);
-  });
-});
-
-describe('avertissements au comptoir', () => {
-  it('bon utilisable : aucun avertissement, même vérifié dans un autre magasin', () => {
-    expect(counterWarnings({ result: 'VALID', storeId: 'A', now: at, previous: [{ at: hoursAgo(2), storeId: 'B', storeName: 'Magasin B', result: 'VALID' }] })).toEqual({ warnings: [], caution: false });
-  });
-  it('bon non utilisable déjà vérifié ailleurs : simple information', () => {
-    const { warnings, caution } = counterWarnings({ result: 'USED', storeId: 'A', now: at, previous: [{ at: hoursAgo(2), storeId: 'B', storeName: 'Magasin B', result: 'VALID' }] });
-    expect(caution).toBe(false);
-    expect(warnings[0]).toMatch(/^Ce bon a déjà été vérifié au magasin Magasin B/);
   });
 });
 

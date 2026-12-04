@@ -2,7 +2,7 @@ import {
   ArgumentsHost, Catch, createParamDecorator, ExceptionFilter, ExecutionContext, HttpException, HttpStatus,
   Logger, SetMetadata,
 } from '@nestjs/common';
-import { Prisma, Role } from '@prisma/client';
+import { CheckoutType, Prisma, Role } from '@prisma/client';
 import { Type } from 'class-transformer';
 import { IsInt, IsOptional, Max, Min } from 'class-validator';
 import type { Request, Response } from 'express';
@@ -17,6 +17,8 @@ export type AuthUser = {
   storeId: string | null;
   storeName: string | null;
   storeCode: string | null;
+  /** Type de caisse du magasin : seul un magasin « OTHER » (sans caisse ASTEN) brûle les bons dans l’application. */
+  storeCheckout: CheckoutType | null;
 };
 
 export type AppRequest = Request & { user?: AuthUser; id?: string | number | object };

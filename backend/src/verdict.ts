@@ -108,6 +108,17 @@ export function normalizeReference(input: string): string | null {
 }
 
 /** Numéro de ticket de caisse : espaces superflus retirés ; 1 à 40 caractères (chiffres, lettres, espace, - / .). */
+/**
+ * Référence masquée façon carte bancaire pour les hôtesses : 4 premiers et 4 derniers caractères visibles
+ * (« 9402••••••••••••0203 », affiché « 9402 •••• •••• •••• 0203 »). Une hôtesse ne peut pas se constituer une liste
+ * de numéros valables à partir de l'application. Référence courte : seuls les 4 derniers restent visibles.
+ */
+export function maskReference(reference: string): string {
+  if (reference.length <= 4) return '•'.repeat(reference.length);
+  const head = reference.length >= 12 ? 4 : 0;
+  return reference.slice(0, head) + '•'.repeat(reference.length - head - 4) + reference.slice(-4);
+}
+
 export function normalizeTicket(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
   const ticket = raw.trim().replace(/\s+/g, ' ');

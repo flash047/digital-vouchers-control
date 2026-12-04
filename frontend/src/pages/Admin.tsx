@@ -149,9 +149,10 @@ export function StoresPage() {
     <ErrorBox error={stores.error ?? toggle.error} />
     <section className="card flush">
       {stores.isPending ? <Loading /> : !stores.data?.length ? <Empty title="Aucun magasin">Créez les magasins avant les comptes des hôtesses.</Empty> : <table>
-        <thead><tr><th>Magasin</th><th>Code ASTEN</th><th>Ville</th><th className="num">Comptes</th><th>État</th><th /></tr></thead>
+        <thead><tr><th>Magasin</th><th>Code ASTEN</th><th>Caisse</th><th>Ville</th><th className="num">Comptes</th><th>État</th><th /></tr></thead>
         <tbody>{stores.data.map((store) => <tr key={store.id}>
-          <td>{store.name}</td><td className="mono">{store.code ?? <span className="muted">—</span>}</td><td>{store.city ?? '—'}</td>
+          <td>{store.name}</td><td className="mono">{store.code ?? <span className="muted">—</span>}</td>
+          <td>{store.checkoutType === 'ASTEN' ? <Tone tone="neutral">Caisse ASTEN</Tone> : <Tone tone="info">Autre · brûlage appli</Tone>}</td><td>{store.city ?? '—'}</td>
           <td className="num">{store._count?.users ?? 0}</td>
           <td>{store.active ? <Tone tone="success">Actif</Tone> : <Tone tone="neutral">Désactivé</Tone>}</td>
           <td className="row-actions">
@@ -168,6 +169,10 @@ export function StoresPage() {
         <label>Nom *<input name="name" required minLength={2} maxLength={100} defaultValue={current?.name} /></label>
         <label>Code ASTEN (ID Cyrus)<input name="code" maxLength={20} defaultValue={current?.code ?? ''} pattern="[A-Za-z0-9_\-]{1,20}" />
           <small className="muted">Référence du magasin dans les « magasins autorisés » des bons. Laisser vide si le magasin n’a pas de code : les restrictions par magasin ne pourront pas être contrôlées.</small></label>
+        <label>Type de caisse<select name="checkoutType" defaultValue={current?.checkoutType ?? 'OTHER'}>
+          <option value="OTHER">Autre caisse : les bons se brûlent dans l’application</option>
+          <option value="ASTEN">Caisse ASTEN : les bons se brûlent en caisse ASTEN</option>
+        </select><small className="muted">Dans un magasin à caisse ASTEN, l’hôtesse vérifie les bons mais ne les brûle pas dans l’application : le bon est clôturé en l’encaissant sur la caisse ASTEN.</small></label>
         <label>Ville<input name="city" maxLength={80} defaultValue={current?.city ?? ''} /></label>
         <button disabled={save.isPending}>Enregistrer</button>
       </form>

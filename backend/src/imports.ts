@@ -9,7 +9,7 @@
  */
 import { BadRequestException, Body, ConflictException, Controller, HttpCode, Module, Post } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { Prisma, Role } from '@prisma/client';
+import { CheckoutType, Prisma, Role } from '@prisma/client';
 import { IsString, MaxLength } from 'class-validator';
 import { publicUser } from './auth';
 import { Audit, Roles, storeBound } from './common/http';
@@ -72,12 +72,12 @@ export function readTable<K extends string>(text: string, columns: Columns<K>, r
 
 /* ---------- Magasins ---------- */
 
-const storeColumns = { name: ['nom', 'name', 'nommagasin', 'magasin'], code: ['codeasten', 'code', 'idcyrus', 'codemagasin'], city: ['ville', 'city'] };
+const storeColumns = { name: ['nom', 'name', 'nommagasin', 'magasin'], code: ['codeasten', 'code', 'idcyrus', 'codemagasin'], city: ['ville', 'city'], checkout: ['typedecaisse', 'caisse', 'typecaisse', 'checkout'] };
 const STORE_CODE = /^[A-Za-z0-9_-]{1,20}$/;
 
-export type ExistingStore = { id: string; name: string; code: string | null; city: string | null; active: boolean };
+export type ExistingStore = { id: string; name: string; code: string | null; city: string | null; active: boolean; checkoutType?: CheckoutType };
 export type StoreLine = {
-  line: number; name: string; code: string | null; city: string | null;
+  line: number; name: string; code: string | null; city: string | null; checkoutType: CheckoutType | null;
   action: 'create' | 'update' | 'unchanged' | 'error'; storeId?: string; errors: string[];
 };
 
@@ -90,10 +90,13 @@ export function planStores(text: string, existing: ExistingStore[]): StoreLine[]
     const name = values.name.replace(/\s+/g, ' ');
     const code = values.code || null;
     const city = values.city.replace(/\s+/g, ' ') || null;
+    const rawCheckout = key(values.checkout);
+    const checkoutType: CheckoutType | null = !rawCheckout ? null : rawCheckout === 'asten' ? 'ASTEN' : ['autre', 'other', 'autres'].includes(rawCheckout) ? 'OTHER' : null;
     const errors: string[] = [];
     if (name.length < 2 || name.length > 100) errors.push('Nom du magasin : 2 à 100 caractères.');
     if (code && !STORE_CODE.test(code)) errors.push('Code ASTEN : 1 à 20 caractères (lettres, chiffres, - ou _).');
     if (city && city.length > 80) errors.push('Ville : 80 caractères au maximum.');
+    if (rawCheckout && !checkoutType) errors.push(`Type de caisse « ${values.checkout} » inconnu (ASTEN ou Autre).`);
     const dupName = seenNames.get(name.toLowerCase());
     if (dupName) errors.push(`Nom déjà présent ligne ${dupName}.`);
     else seenNames.set(name.toLowerCase(), line);
@@ -110,10 +113,10 @@ export function planStores(text: string, existing: ExistingStore[]): StoreLine[]
       else match = sameName;
     }
     if (match && sameName && sameName.id !== match.id) errors.push(`Le nom « ${sameName.name} » est déjà pris par un autre magasin.`);
-    if (errors.length) return { line, name, code, city, action: 'error', errors };
-    if (!match) return { line, name, code, city, action: 'create', errors };
-    const changed = match.name !== name || (code !== null && match.code !== code) || (city !== null && match.city !== city);
-    return { line, name, code: code ?? match.code, city: city ?? match.city, action: changed ? 'update' : 'unchanged', storeId: match.id, errors };
+    if (errors.length) return { line, name, code, city, checkoutType, action: 'error', errors };
+    if (!match) return { line, name, code, city, checkoutType: checkoutType ?? 'OTHER', action: 'create', errors };
+    const changed = match.name !== name || (code !== null && match.code !== code) || (city !== null && match.city !== city) || (checkoutType !== null && match.checkoutType !== checkoutType);
+    return { line, name, code: code ?? match.code, city: city ?? match.city, checkoutType: checkoutType ?? match.checkoutType ?? 'OTHER', action: changed ? 'update' : 'unchanged', storeId: match.id, errors };
   });
 }
 
@@ -191,7 +194,7 @@ export class ImportsController {
   constructor(private readonly db: PrismaService) {}
 
   private stores() {
-    return this.db.store.findMany({ select: { id: true, name: true, code: true, city: true, active: true } });
+    return this.db.store.findMany({ select: { id: true, name: true, code: true, city: true, active: true, checkoutType: true } });
   }
 
   private async userPlan(csv: string) {
@@ -215,8 +218,8 @@ export class ImportsController {
     if (lines.some((line) => line.action === 'error')) throw new BadRequestException('Le fichier contient des erreurs : corrigez-les puis relancez l’aperçu.');
     await this.db.$transaction(async (tx) => {
       for (const line of lines) {
-        if (line.action === 'create') await tx.store.create({ data: { name: line.name, code: line.code, city: line.city } });
-        if (line.action === 'update') await tx.store.update({ where: { id: line.storeId }, data: { name: line.name, code: line.code, city: line.city } });
+        if (line.action === 'create') await tx.store.create({ data: { name: line.name, code: line.code, city: line.city, checkoutType: line.checkoutType ?? 'OTHER' } });
+        if (line.action === 'update') await tx.store.update({ where: { id: line.storeId }, data: { name: line.name, code: line.code, city: line.city, checkoutType: line.checkoutType ?? undefined } });
       }
     }, { timeout: 30000 }).catch(conflict);
     return { lines, summary: tally(lines) };

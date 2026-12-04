@@ -9,7 +9,8 @@ export type Severity = 'HIGH' | 'MEDIUM' | 'LOW';
 export type AnomalyStatus = 'OPEN' | 'RESOLVED';
 
 export type StoreRef = { id: string; name: string; code: string | null; active: boolean };
-export type Store = StoreRef & { city: string | null; createdAt: string; _count?: { users: number } };
+export type CheckoutType = 'ASTEN' | 'OTHER';
+export type Store = StoreRef & { city: string | null; checkoutType: CheckoutType; createdAt: string; _count?: { users: number } };
 export type User = {
   id: string; email: string; fullName: string; role: Role; active: boolean; mustChangePassword: boolean;
   lastLoginAt: string | null; lockedUntil: string | null; createdAt: string; storeId: string | null; store: StoreRef | null;
@@ -17,7 +18,7 @@ export type User = {
 
 export type VerificationResponse = {
   id: string; reference: string; checkedAt: string; result: CheckResult; label: string; acceptable: boolean; caution: boolean; message: string;
-  warnings: string[]; source: 'asten' | 'cache'; store: string | null; redeemable: boolean;
+  warnings: string[]; source: 'asten' | 'cache'; store: string | null; redeemable: boolean; checkout?: 'ASTEN' | 'OTHER' | null;
   np: {
     id: string; type: number | null; typeLabel: string | null; amount: number; amountType: number; expiresAt: string | null;
     availableFrom: string | null; closureAt: string | null; closureShop: string | null; shops: string[];

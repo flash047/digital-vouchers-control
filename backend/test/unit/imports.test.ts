@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { parseCsv, parseRole, planStores, planUsers, type ExistingStore } from '../../src/imports';
 
 const stores: ExistingStore[] = [
-  { id: 's1', name: 'Cocody', code: '101', city: 'Abidjan', active: true },
-  { id: 's2', name: 'Plateau', code: null, city: null, active: true },
+  { id: 's1', name: 'Cocody', code: '101', city: 'Abidjan', active: true, checkoutType: 'OTHER' },
+  { id: 's2', name: 'Plateau', code: null, city: null, active: true, checkoutType: 'OTHER' },
   { id: 's3', name: 'Fermé', code: '999', city: null, active: false },
 ];
 
@@ -42,6 +42,13 @@ describe('import des magasins', () => {
 
   it('refuse un nom déjà pris par un magasin d’un autre code', () => {
     expect(planStores('Nom;Code\nCocody;200', stores)[0].errors[0]).toMatch(/code 101/);
+  });
+
+  it('type de caisse : ASTEN ou Autre (Autre par défaut), valeur inconnue refusée', () => {
+    const lines = planStores('Nom;Code;Type de caisse\nMarcory;102;ASTEN\nYopougon;103;\nPlateau;;Autre\nBingerville;104;Cyrus', stores);
+    expect(lines.map((l) => [l.action, l.checkoutType])).toEqual([['create', 'ASTEN'], ['create', 'OTHER'], ['unchanged', 'OTHER'], ['error', null]]);
+    expect(lines[3].errors[0]).toMatch(/Type de caisse/);
+    expect(planStores('Nom;Code;Caisse\nCocody;101;ASTEN', stores)[0]).toMatchObject({ action: 'update', checkoutType: 'ASTEN' });
   });
 
   it('exige la colonne du nom', () => {

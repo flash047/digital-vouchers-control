@@ -230,14 +230,3 @@ export function watchAnomalies(known: KnownState, observed: Observation, _settin
   return out;
 }
 
-/**
- * Avertissements affichés à l'hôtesse en plus du verdict (bon non utilisable déjà vérifié ailleurs). caution reste à false :
- * un bon utilisable ne déclenche plus d'avertissement (champ gardé pour compatibilité de l'API).
- */
-export function counterWarnings(input: { result: CheckResult; storeId: string | null; previous: PastCheck[]; now: Date }, settings: RuleSettings = DEFAULT_RULES): { warnings: string[]; caution: boolean } {
-  // Bon utilisable : aucun avertissement, même s'il a été vérifié ailleurs (seul le brûlage l'utilise chez ASTEN).
-  if (input.result === 'VALID') return { warnings: [], caution: false };
-  const recent = input.previous.filter((check) => check.at.getTime() >= input.now.getTime() - settings.multiStoreHours * 3600000);
-  const last = recent.find((check) => (check.storeId ?? 'siege') !== (input.storeId ?? 'siege'));
-  return { warnings: last ? [`Ce bon a déjà été vérifié ${where(last.storeName)} le ${frDateTime(last.at)}.`] : [], caution: false };
-}

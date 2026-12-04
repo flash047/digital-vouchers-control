@@ -24,6 +24,8 @@ model Store {
   code          String?        @unique
   name          String         @unique
   city          String?
+  // Caisse du magasin : ASTEN (le bon se brûle en caisse ASTEN) ou OTHER (brûlage dans l’application).
+  checkoutType  CheckoutType   @default(OTHER)
   active        Boolean        @default(true)
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @default(now()) @updatedAt
@@ -291,6 +293,11 @@ model AstenObject {
 
 model AstenFault {
   reference String @id
+}
+
+enum CheckoutType {
+  ASTEN // caisse ASTEN : le magasin brûle le bon en caisse
+  OTHER // autre caisse : le bon se brûle dans l’application
 }
 
 enum RedemptionStatus {

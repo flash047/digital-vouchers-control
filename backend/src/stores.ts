@@ -1,8 +1,8 @@
 import { Body, ConflictException, Controller, Get, HttpCode, Module, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { Prisma } from '@prisma/client';
+import { CheckoutType, Prisma } from '@prisma/client';
 import { Transform } from 'class-transformer';
-import { IsOptional, IsString, Matches, MaxLength, MinLength, ValidateIf } from 'class-validator';
+import { IsEnum, IsOptional, IsString, Matches, MaxLength, MinLength, ValidateIf } from 'class-validator';
 import { Audit, Roles, STORE_ROLES } from './common/http';
 import { PrismaService } from './prisma.service';
 
@@ -20,6 +20,10 @@ class StoreDto {
 
   @IsOptional() @Transform(trimOrNull) @ValidateIf((_, value) => value !== null) @IsString() @MaxLength(80)
   city?: string | null;
+
+  /** ASTEN : le magasin brûle les bons en caisse ASTEN ; OTHER : brûlage dans l’application. */
+  @IsOptional() @IsEnum(CheckoutType, { message: "Type de caisse : ASTEN ou OTHER." })
+  checkoutType?: CheckoutType;
 }
 
 class UpdateStoreDto {
@@ -32,6 +36,10 @@ class UpdateStoreDto {
 
   @IsOptional() @Transform(trimOrNull) @ValidateIf((_, value) => value !== null) @IsString() @MaxLength(80)
   city?: string | null;
+
+  /** ASTEN : le magasin brûle les bons en caisse ASTEN ; OTHER : brûlage dans l’application. */
+  @IsOptional() @IsEnum(CheckoutType, { message: "Type de caisse : ASTEN ou OTHER." })
+  checkoutType?: CheckoutType;
 }
 
 async function unique<T>(run: () => Promise<T>): Promise<T> {
@@ -66,7 +74,7 @@ export class StoresController {
   @Roles('ADMIN')
   @Audit('store.create', 'Store')
   create(@Body() dto: StoreDto) {
-    return unique(() => this.db.store.create({ data: { name: dto.name, code: dto.code ?? null, city: dto.city ?? null } }));
+    return unique(() => this.db.store.create({ data: { name: dto.name, code: dto.code ?? null, city: dto.city ?? null, checkoutType: dto.checkoutType ?? 'OTHER' } }));
   }
 
   @Patch(':id')
