@@ -3,12 +3,15 @@
  * répartition par état, compté en direct chez ASTEN avec des requêtes « count » (page_size=1), sans copier la base.
  *
  * Par type : total, non clôturés (closed=false), désactivés (clôturés avec le magasin « LOY »), non clôturés expirés
- * (expiration_date < maintenant), non clôturés pas encore disponibles (available_date > maintenant).
+ * (expiration_date_1 = maintenant : filtre de plage « avant », vérifié sur la recette, qui ignore expiration_date__lt),
+ * non clôturés pas encore disponibles (available_date_0 = maintenant : « après »). La recette ignore tout filtre sur
+ * available_date : un comptage égal à celui des non clôturés est alors tenu pour « non disponible » (notYetUnknown).
  * Utilisés = total − non clôturés − désactivés ; utilisables = non clôturés − expirés − pas encore disponibles.
  */
 
 export type CensusCounts = { total: number; valid: number; used: number; deactivated: number; expired: number; notYetValid: number };
-export type Census = CensusCounts & { at: Date; byType: (CensusCounts & { npType: number })[] };
+/** notYetUnknown : ASTEN ignore le filtre sur available_date, les bons pas encore disponibles sont comptés parmi les utilisables. */
+export type Census = CensusCounts & { at: Date; notYetUnknown: boolean; byType: (CensusCounts & { npType: number; notYetUnknown: boolean })[] };
 
 export type Counter = (filters: Record<string, string>) => Promise<number>;
 
@@ -28,14 +31,16 @@ export async function takeCensus(count: Counter, types: number[], deactivationSh
       count(base),
       count({ ...base, closed: 'false' }),
       count({ ...base, closed: 'true', closure_shop: deactivationShop }),
-      count({ ...base, closed: 'false', expiration_date__lt: rposDate(now) }),
-      count({ ...base, closed: 'false', available_date__gt: rposDate(now) }),
+      count({ ...base, closed: 'false', expiration_date_1: rposDate(now) }),
+      count({ ...base, closed: 'false', available_date_0: rposDate(now) }),
     ]);
-    return { npType, ...splitCounts({ total, open, deactivated, expiredOpen, notYetOpen }) };
+    // Filtre ignoré par ASTEN : il renvoie tous les non clôturés (cas réel invraisemblable dès qu'un bon est ouvert).
+    const notYetUnknown = open > 0 && notYetOpen === open;
+    return { npType, notYetUnknown, ...splitCounts({ total, open, deactivated, expiredOpen, notYetOpen: notYetUnknown ? 0 : notYetOpen }) };
   }));
   const sum = (key: keyof CensusCounts) => byType.reduce((total, row) => total + row[key], 0);
   return {
-    at: now, byType,
+    at: now, byType, notYetUnknown: byType.some((row) => row.notYetUnknown),
     total: sum('total'), valid: sum('valid'), used: sum('used'), deactivated: sum('deactivated'), expired: sum('expired'), notYetValid: sum('notYetValid'),
   };
 }

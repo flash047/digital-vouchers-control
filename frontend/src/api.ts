@@ -154,7 +154,7 @@ export type FinanceSummary = {
 
 export type CensusCounts = { total: number; valid: number; used: number; deactivated: number; expired: number; notYetValid: number };
 export type AstenCensus = {
-  census: (CensusCounts & { at: string; byType: (CensusCounts & { npType: number })[] }) | null;
+  census: (CensusCounts & { at: string; notYetUnknown?: boolean; byType: (CensusCounts & { npType: number })[] }) | null;
   error: string | null;
   redeemedInApp: number;
   types: number[];

@@ -65,7 +65,7 @@ Seuls les brûlages **confirmés par relecture chez ASTEN** et exprimés en FCFA
 
 La carte **Bons dans ASTEN** donne le nombre total de bons (types `ASTEN_NP_TYPES`, tous magasins) et leur répartition : **utilisables**, **utilisés**, **expirés non utilisés**, **pas encore utilisables**, **désactivés**, avec le nombre de bons brûlés dans l’application.
 
-Les chiffres sont comptés **en direct chez ASTEN**, sans copie de sa base : cinq requêtes par type, lues dans le champ `count` de la pagination (`page_size=1`), avec les filtres `closed`, `closure_shop=LOY`, `expiration_date__lt` et `available_date__gt`. Le résultat est gardé 2 minutes (`ASTEN_CENSUS_SECONDS`) ; le bouton **Actualiser** relit tout de suite. Si ASTEN ne répond pas, le dernier comptage réussi reste affiché avec un avertissement. À confirmer sur la recette : présence de `count` et prise en charge de ces filtres.
+Les chiffres sont comptés **en direct chez ASTEN**, sans copie de sa base : cinq requêtes par type, lues dans le champ `count` de la pagination (`page_size=1`), avec les filtres `closed`, `closure_shop=LOY`, `expiration_date_1` (« avant ») et `available_date_0` (« après »). Le résultat est gardé 2 minutes (`ASTEN_CENSUS_SECONDS`) ; le bouton **Actualiser** relit tout de suite. Si ASTEN ne répond pas, le dernier comptage réussi reste affiché avec un avertissement. Constaté sur la recette (04/12/2026) : `count` présent ; les filtres de date s’écrivent en plage `_0` / `_1` (`__lt`, `__gt` sont ignorés) ; aucun filtre sur `available_date` n’est pris en compte : les bons pas encore utilisables sont alors comptés parmi les utilisables, et la carte l’indique.
 
 ## Import en masse des magasins et des comptes (administrateur)
 

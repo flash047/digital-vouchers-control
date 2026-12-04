@@ -60,13 +60,13 @@ function AstenCensusCard() {
     {query.isPending ? <Loading /> : <>
       <ErrorBox error={query.error ?? refresh.error} />
       {data?.error && <p className="alert">{data.error}{census ? ` — dernier comptage réussi affiché (${dateTime(census.at)}).` : ''}</p>}
-      {census && <>
+      {census && (() => { const states = census.notYetUnknown ? censusStates.filter((s) => s.key !== 'notYetValid') : censusStates; return <>
         <p className="census-total"><strong>{count(census.total)}</strong> bons{data.types.length > 1 ? ` (types ${data.types.join(', ')})` : ''} chez ASTEN, tous magasins</p>
-        {census.total > 0 && <div className="census-bar" role="img" aria-label={censusStates.map((s) => `${s.label} : ${census[s.key]}`).join(', ')}>
-          {censusStates.filter((s) => census[s.key] > 0).map((s) => <span key={s.key} style={{ flex: census[s.key], background: s.color }} title={`${s.label} : ${count(census[s.key])}`} />)}
+        {census.total > 0 && <div className="census-bar" role="img" aria-label={states.map((s) => `${s.label} : ${census[s.key]}`).join(', ')}>
+          {states.filter((s) => census[s.key] > 0).map((s) => <span key={s.key} style={{ flex: census[s.key], background: s.color }} title={`${s.label} : ${count(census[s.key])}`} />)}
         </div>}
         <ul className="census-legend">
-          {censusStates.map((s) => <li key={s.key}>
+          {states.map((s) => <li key={s.key}>
             <span className="viz-swatch" style={{ background: s.color }} />
             <span>{s.label}</span>
             <strong>{count(census[s.key])}</strong>
@@ -74,7 +74,8 @@ function AstenCensusCard() {
           </li>)}
         </ul>
         <p className="muted small-text">Dont {count(data.redeemedInApp)} brûlé(s) dans Digital Vouchers Control · comptage ASTEN du {dateTime(census.at)}</p>
-      </>}
+        {census.notYetUnknown && <p className="muted small-text">ASTEN ne permet pas de filtrer sur la date de disponibilité : les bons pas encore utilisables sont comptés parmi les utilisables.</p>}
+      </>; })()}
     </>}
   </section>;
 }
