@@ -130,8 +130,9 @@ function VerdictCard({ verdict, redeem }: { verdict: VerificationResponse; redee
       {np && <strong className="verdict-amount">{amountText(np.amount, np.amountType)}</strong>}
     </div>
     <p className="verdict-message">{verdict.message}</p>
-    {verdict.result === 'NOT_ALLOWED_HERE' && <p className="verdict-stop" role="alert">
-      Bon non autorisé dans votre magasin{np?.shops.length ? ` (réservé aux magasins ${np.shops.join(', ')})` : ''} : ne l’acceptez pas et ne le brûlez pas. Votre superviseur est alerté.
+    {verdict.result === 'NOT_ALLOWED_HERE' && <p className="verdict-note">
+      {np?.shops.length ? `Ce bon est réservé ${np.shops.length > 1 ? 'aux magasins' : 'au magasin'} ${np.shops.join(', ')}.` : 'Ce bon est réservé à d’autres magasins.'}{' '}
+      Il ne peut pas être utilisé ici : vous pouvez inviter le client à le présenter dans {np && np.shops.length > 1 ? 'l’un de ces magasins' : 'ce magasin'}.
     </p>}
     <RedeemBox verdict={verdict} redeem={redeem} />
     {np && <dl className="facts compact">

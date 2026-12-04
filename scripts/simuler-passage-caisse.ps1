@@ -2,10 +2,10 @@
 # (clôture du paiement numéroté), ou l'annulation de cette clôture (-Annuler : bon de nouveau ouvert).
 # Sert à démontrer la surveillance : bon vérifié « utilisable » dans un magasin sans ASTEN puis utilisé en caisse ASTEN.
 # Ne jamais utiliser contre le vrai serveur ASTEN.
-# Usage : .\scripts\simuler-passage-caisse.ps1 -Reference 94020000000000000001 [-Magasin 1024] [-Annuler]
+# Usage : .\scripts\simuler-passage-caisse.ps1 -Reference 94020000000000000001 [-Magasin 050] [-Annuler]
 param(
   [Parameter(Mandatory = $true)][string]$Reference,
-  [string]$Magasin = '1024',
+  [string]$Magasin = '050',
   [switch]$Annuler
 )
 $ErrorActionPreference = 'Continue'

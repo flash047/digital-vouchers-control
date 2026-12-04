@@ -101,8 +101,6 @@ export const RESOURCES: Record<string, ResourceDef> = {
     fields: {
       id: COMMON.id,
       iso_deleted_at: COMMON.iso_deleted_at,
-      display_original_amount: { type: 'field', label: 'montant d’origine affiché', readOnly: true },
-      display_minimum_amount: { type: 'field', label: 'montant minimum affiché', readOnly: true },
       training: COMMON.training,
       deleted_at: COMMON.deleted_at,
       created_at: COMMON.created_at,
@@ -215,9 +213,9 @@ export function present(resource: ResourceDef, id: string, stored: Row, createdA
   out.iso_deleted_at = deleted ? new Date(deleted * 1000).toISOString() : null;
   out.training = false;
   if (resource.name === 'np') {
-    const display = (value: unknown) => `${Number(value ?? 0).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/\s/g, ' ')} FCFA`;
-    out.display_original_amount = display(out.original_amount);
-    out.display_minimum_amount = display(out.minimum_amount);
+    // Comme la recette : iso_deleted_at vide (et non null) pour un NP actif, origin_updated_at toujours renseigné.
+    if (!deleted) out.iso_deleted_at = '';
+    out.origin_updated_at ??= out.updated_at;
   }
   return out;
 }
@@ -280,16 +278,43 @@ function matches(value: unknown, lookup: string, expected: string, type: FieldTy
  * Comme dans RPOS, les filtres sont exacts par défaut et les paramètres inconnus sont ignorés.
  * Les éléments supprimés sont exclus sauf si is_deleted est précisé.
  */
+/**
+ * Filtres de api_loy/np/ réellement appliqués par la recette ASTEN (relevé du 04/12/2026). Tout autre paramètre est ignoré
+ * sans erreur, comme sur la recette : amount_type, original_amount, training, search, available_date*, available_shops,
+ * lookups __lt / __gt / __lte / __gte sur les dates… Sans is_deleted, les NP supprimés sont renvoyés.
+ */
+const NP_EXACT = new Set(['np_type', 'closure_shop', 'issuing_shop', 'reference', 'loyalty_card_number']);
+const NP_LOOKUPS: Record<string, Set<string>> = { np_type: new Set(['in']), closure_shop: new Set(['in']), reference: new Set(['in', 'icontains', 'startswith']) };
+const NP_RANGES = new Set(['created_at', 'updated_at', 'closure_date', 'issuing_date', 'expiration_date']);
+
+function applyNpFilters(resource: ResourceDef, rows: Row[], params: URLSearchParams): Row[] {
+  let out = rows;
+  for (const [key, expected] of params) {
+    if (RESERVED.has(key)) continue;
+    let keep: ((row: Row) => boolean) | undefined;
+    const range = key.match(/^(.+)_([01])$/);
+    const [field, lookup] = key.split('__');
+    if (['closed', 'closed_only', 'unclosed_only'].includes(key)) keep = npFilter(key, expected);
+    else if (key === 'is_deleted') {
+      const wanted = expected === 'true' || expected === '1';
+      keep = (row) => Boolean(Number(row.deleted_at ?? 0)) === wanted;
+    } else if (range && NP_RANGES.has(range[1])) {
+      const name = range[1];
+      keep = (row) => matches(row[name], range[2] === '0' ? 'gte' : 'lte', expected, 'datetime');
+    } else if (lookup ? NP_LOOKUPS[field]?.has(lookup) : NP_EXACT.has(key)) {
+      keep = (row) => matches(row[field], lookup ?? 'exact', expected, resource.fields[field]?.type);
+    }
+    if (keep) out = out.filter(keep);
+  }
+  return out;
+}
+
 export function applyFilters(resource: ResourceDef, rows: Row[], params: URLSearchParams): Row[] {
+  if (resource.name === 'np') return applyNpFilters(resource, rows, params);
   let out = rows;
   if (!params.has('is_deleted')) out = out.filter((row) => !Number(row.deleted_at ?? 0));
   for (const [key, expected] of params) {
     if (RESERVED.has(key)) continue;
-    if (resource.name === 'np' && ['closed', 'closed_only', 'unclosed_only'].includes(key)) {
-      const filter = npFilter(key, expected);
-      if (filter) out = out.filter(filter);
-      continue;
-    }
     if (key === 'is_deleted') {
       const wanted = expected === 'true' || expected === '1';
       out = out.filter((row) => Boolean(Number(row.deleted_at ?? 0)) === wanted);
@@ -338,14 +363,18 @@ export function paginate(rows: Row[], url: URL, defaultSize = 100) {
   };
 }
 
-/** Date sans fuseau, comme RPOS : « 2026-08-13T10:00:00.123000 » (UTC). */
+/**
+ * Date sans fuseau, comme RPOS : « 2026-08-13T10:00:00.123000 » (UTC), sans partie décimale quand elle est nulle
+ * (« 2026-12-04T00:00:00 », constaté sur la recette).
+ */
 const naive = (value: unknown) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(value)
-  ? value.replace(/(\.\d{3})?Z$/, (_, ms: string | undefined) => `${(ms ?? '.000')}000`)
+  ? value.replace(/(\.\d{3})?Z$/, (_, ms: string | undefined) => ms && ms !== '.000' ? `${ms}000` : '')
   : value;
 
 /**
  * Représentation renvoyée par l'API, alignée sur la recette ASTEN : choix sous forme { display_name, value },
- * dates sans fuseau et, pour les NP, montants affichés dans extras.
+ * dates sans fuseau. Les extras des NP sont renvoyés tels quels (vides le plus souvent sur la recette : les montants
+ * affichés n'y sont ajoutés que par un passage en caisse ASTEN).
  */
 export function render(resource: ResourceDef, row: Row): Row {
   const out: Row = {};
@@ -359,11 +388,7 @@ export function render(resource: ResourceDef, row: Row): Row {
       out[key] = value;
     }
   }
-  if (resource.name === 'np') {
-    const { display_original_amount: original, display_minimum_amount: minimum, ...rest } = out;
-    const extras = (rest.extras && typeof rest.extras === 'object' && !Array.isArray(rest.extras)) ? rest.extras as Row : {};
-    return { ...rest, extras: { ...extras, display_original_amount: original, display_minimum_amount: minimum } };
-  }
+  if (resource.name === 'np' && (out.extras === null || out.extras === undefined)) out.extras = {};
   return out;
 }
 

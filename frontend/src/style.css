@@ -1,11 +1,19 @@
+/* Charte PROSUMA (groupeprosuma.com) : bleu #31348e, jaune #fecc00, police Montserrat (servie localement) */
+@font-face {
+  font-family: "Montserrat";
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url("/fonts/montserrat-latin.woff2") format("woff2");
+}
 :root {
-  --brand: #0b6e85;
-  --brand-dark: #0b3f4f;
-  --brand-soft: #e3f1f4;
-  --ink: #142427;
-  --muted: #586b70;
-  --line: #dbe4e6;
-  --bg: #f3f6f6;
+  --brand: #31348e;
+  --brand-dark: #2c2f84;
+  --brand-soft: #ebecf7;
+  --ink: #06072d;
+  --muted: #5b5d7a;
+  --line: #e1e2ec;
+  --bg: #f5f5f9;
   --card: #ffffff;
   --danger: #a3271d;
   --danger-soft: #fbe9e7;
@@ -16,7 +24,7 @@
   --success: #17703f;
   --success-soft: #e0f3e7;
   --radius: 10px;
-  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-family: "Montserrat", "Segoe UI", system-ui, -apple-system, sans-serif;
   color: var(--ink);
   background: var(--bg);
   line-height: 1.5;
@@ -26,7 +34,7 @@
 body { margin: 0; }
 a { color: var(--brand); text-decoration: none; }
 a:hover { text-decoration: underline; }
-h1, h2, h3 { line-height: 1.25; margin: 0 0 .75rem; }
+h1, h2, h3 { line-height: 1.25; margin: 0 0 .75rem; color: var(--brand-dark); }
 h1 { font-size: 1.6rem; letter-spacing: -.02em; display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
 h2 { font-size: 1.05rem; }
 .muted { color: var(--muted); }
@@ -39,7 +47,7 @@ h2 { font-size: 1.05rem; }
 /* Boutons et champs */
 button, .button {
   font: inherit; font-weight: 600; display: inline-flex; align-items: center; gap: .4rem; justify-content: center;
-  padding: .55rem 1rem; border-radius: 8px; border: 1px solid var(--brand); background: var(--brand); color: #fff;
+  padding: .55rem 1.2rem; border-radius: 999px; border: 1px solid var(--brand); background: var(--brand); color: #fff;
   cursor: pointer; text-decoration: none; white-space: nowrap;
 }
 button:hover:not(:disabled), .button:hover { background: var(--brand-dark); text-decoration: none; }
@@ -53,9 +61,9 @@ button.danger-outline { background: #fff; color: var(--danger); border-color: va
 button.danger-outline:hover:not(:disabled) { background: var(--danger-soft); }
 .small { padding: .3rem .65rem; font-size: .85rem; }
 input, select, textarea {
-  font: inherit; width: 100%; padding: .55rem .75rem; border: 1px solid #b4c4c7; border-radius: 8px; background: #fff; color: inherit;
+  font: inherit; width: 100%; padding: .55rem .75rem; border: 1px solid #c4c6d8; border-radius: 8px; background: #fff; color: inherit;
 }
-input:focus, select:focus, textarea:focus, button:focus-visible, a:focus-visible { outline: 2px solid #3d9db3; outline-offset: 1px; }
+input:focus, select:focus, textarea:focus, button:focus-visible, a:focus-visible { outline: 2px solid #fecc00; outline-offset: 1px; }
 label { display: grid; gap: .3rem; font-weight: 600; font-size: .92rem; }
 label.checkbox { display: flex; align-items: center; gap: .5rem; }
 label.checkbox input { width: auto; }
@@ -64,12 +72,12 @@ label.checkbox input { width: auto; }
 
 /* Structure */
 .shell { display: grid; grid-template-columns: 250px 1fr; min-height: 100vh; }
-.sidebar { background: var(--brand-dark); color: #d9ecf0; display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; }
+.sidebar { background: var(--brand-dark); color: #dcddf2; display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; }
 .sidebar nav { display: grid; gap: 2px; padding: 0 .6rem; }
-.sidebar nav a { color: #d9ecf0; padding: .6rem .8rem; border-radius: 8px; font-weight: 500; display: flex; align-items: center; justify-content: space-between; }
+.sidebar nav a { color: #dcddf2; padding: .6rem .8rem; border-radius: 8px; font-weight: 500; display: flex; align-items: center; justify-content: space-between; }
 .sidebar nav a:hover { background: rgba(255, 255, 255, .07); text-decoration: none; }
-.sidebar nav a.active { background: rgba(255, 255, 255, .15); color: #fff; }
-.sidebar-foot { margin-top: auto; padding: 1rem 1.25rem; font-size: .85rem; color: #a9cfd8; }
+.sidebar nav a.active { background: rgba(255, 255, 255, .12); color: #fecc00; box-shadow: inset 3px 0 0 #fecc00; }
+.sidebar-foot { margin-top: auto; padding: 1rem 1.25rem; font-size: .85rem; color: #b9bbe0; }
 .sidebar-foot strong { color: #fff; }
 .content { min-width: 0; display: flex; flex-direction: column; }
 .topbar { display: flex; align-items: center; gap: 1rem; padding: .6rem 1.5rem; background: #fff; border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
@@ -104,12 +112,12 @@ main { padding: 1.5rem; }
 .scroll { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; }
 th, td { text-align: left; padding: .65rem 1rem; border-bottom: 1px solid var(--line); vertical-align: top; }
-th { font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; background: #f8fafa; }
+th { font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; background: #f7f7fb; }
 tbody tr:last-child td { border-bottom: 0; }
 tr.clickable { cursor: pointer; }
-tr.clickable:hover td { background: #f2f8f9; }
+tr.clickable:hover td { background: #f1f1f8; }
 .row-actions { display: flex; gap: .35rem; justify-content: flex-end; }
-.details-row td { background: #f8fafa; }
+.details-row td { background: #f7f7fb; }
 .details-row pre { margin: 0; white-space: pre-wrap; font-size: .8rem; max-height: 280px; overflow: auto; }
 .pagination { display: flex; justify-content: space-between; align-items: center; padding: .75rem 1rem; border-top: 1px solid var(--line); gap: 1rem; flex-wrap: wrap; }
 .pagination div { display: flex; align-items: center; gap: .6rem; }
@@ -162,7 +170,7 @@ button.stat-button.active { border-color: var(--brand); box-shadow: 0 0 0 2px va
 .chart-y span { position: absolute; right: 0; transform: translateY(50%); font-size: .75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .chart-plot { position: relative; }
 .chart-grid { position: absolute; left: 0; right: 0; border-top: 1px solid var(--line); opacity: .7; }
-.chart-baseline { opacity: 1; border-color: #b4c4c7; }
+.chart-baseline { opacity: 1; border-color: #c4c6d8; }
 .chart { position: relative; display: flex; align-items: flex-end; gap: 4px; height: 100%; }
 .bar-slot { flex: 1; height: 100%; display: flex; align-items: flex-end; }
 .bar-stack { width: 100%; display: flex; flex-direction: column; gap: 1px; }
@@ -198,7 +206,7 @@ button.stat-button.active { border-color: var(--brand); box-shadow: 0 0 0 2px va
 .verdict-amount { margin-left: auto; font-size: 1.6rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .verdict-message { font-size: 1.05rem; font-weight: 600; }
 .verdict-alert { background: #fff4d6; color: #6b4500; border-left: 4px solid #d39b1c; padding: .6rem .8rem; border-radius: 6px; font-weight: 600; }
-.verdict-stop { background: var(--danger); color: #fff; padding: .7rem .9rem; border-radius: 8px; font-weight: 700; font-size: 1.05rem; }
+.verdict-note { background: #fff; color: var(--text, #1f2a30); border-left: 4px solid var(--danger); padding: .6rem .8rem; border-radius: 6px; }
 .redeem { display: grid; gap: .4rem; justify-items: start; }
 .redeem-button { background: #b4410c; border-color: #b4410c; font-size: 1.1rem; padding: .7rem 1.4rem; font-weight: 700; }
 .redeem-button:hover:not(:disabled) { background: #8f3309; }
@@ -206,14 +214,14 @@ button.stat-button.active { border-color: var(--brand); box-shadow: 0 0 0 2px va
 .redeem-confirm .actions { display: flex; gap: .6rem; flex-wrap: wrap; }
 
 /* Connexion */
-.auth-page { min-height: 100vh; display: grid; place-items: center; padding: 1rem; background: linear-gradient(160deg, var(--brand-dark), #12809a); }
+.auth-page { min-height: 100vh; display: grid; place-items: center; padding: 1rem; background: linear-gradient(160deg, #06072d, var(--brand) 70%); }
 .auth-card { background: #fff; padding: 2rem; border-radius: 14px; width: min(420px, 100%); display: grid; gap: 1rem; box-shadow: 0 20px 50px rgba(0, 0, 0, .25); }
 
 /* Identité */
 .brand { display: flex; align-items: center; gap: .75rem; padding: 1.3rem 1.2rem; }
 .brand-logo { width: 42px; height: 42px; flex: none; }
 .brand span { display: grid; font-weight: 700; color: #fff; font-size: 1rem; line-height: 1.2; }
-.brand small { font-weight: 400; font-size: .78rem; color: #a9cfd8; }
+.brand small { font-weight: 400; font-size: .78rem; color: #b9bbe0; }
 .brand-dark { padding: 0; }
 .brand-dark span { color: var(--ink); }
 .brand-dark small { color: var(--muted); }

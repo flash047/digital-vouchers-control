@@ -206,17 +206,19 @@ async function seedDemo() {
   const iso = (offsetDays: number) => new Date(now + offsetDays * day).toISOString();
   const ref = (n: number) => `9402${String(n).padStart(16, '0')}`;
   const np = (n: number, amount: number, extra: Row = {}): Row => ({
-    reference: ref(n), np_type: 4, original_amount: String(amount), amount_type: 0, issuing_date: iso(-30), available_date: iso(-30),
-    expiration_date: iso(335), available_shops: null, extras: { source: 'demo-dvc' }, ...extra,
+    // Comme sur la recette : available_date le plus souvent vide, extras vides, codes magasin à 3 chiffres (035, 245…).
+    reference: ref(n), np_type: 4, original_amount: String(amount), amount_type: 0, issuing_date: iso(-30), available_date: null,
+    expiration_date: iso(335), available_shops: null, extras: {}, ...extra,
   });
   const demo: Row[] = [
     np(1, 10000), np(2, 25000), np(3, 50000), np(4, 5000), np(5, 15000), np(6, 20000),
-    np(11, 10000, { closure_date: iso(-2), closure_shop: '1024' }),
+    np(11, 10000, { closure_date: iso(-2), closure_shop: '050' }),
     np(12, 30000, { expiration_date: iso(-10) }),
     np(13, 20000, { closure_date: iso(-5), closure_shop: DEACTIVATION_SHOP }),
     np(14, 10000, { available_date: iso(5) }),
-    np(15, 15000, { available_shops: ['9999'] }),
-    np(18, 12000, { available_shops: ['2001'] }), np(19, 8000, { available_shops: ['2001', '2002'] }),
+    np(15, 15000, { available_shops: ['050'] }),
+    np(18, 12000, { available_shops: ['245'] }), np(19, 8000, { available_shops: ['035', '295', '120', '245', 'MA-GM-HYH-065'] }),
+    np(20, 9000, { deleted_at: Math.floor(now / 1000) - 86400 }), // supprimé : renvoyé sans filtre is_deleted, comme sur la recette
     np(16, 10000), np(16, 10000),
     { ...np(17, 7500), np_type: 1 },
   ];

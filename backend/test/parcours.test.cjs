@@ -370,6 +370,7 @@ test('parcours complet Digital Vouchers Control', async (t) => {
     const c = asten.data.census;
     assert.equal(c.total, c.valid + c.used + c.deactivated + c.expired + c.notYetValid);
     assert.ok(c.used >= 3 && c.deactivated >= 1 && c.expired >= 1 && c.valid >= 1, JSON.stringify(c));
+    assert.equal(c.notYetUnknown, true, 'comme la recette : filtre available_date ignoré, signalé');
     assert.ok(asten.data.redeemedInApp >= 3);
     assert.equal((await hostessA.get('dashboard/asten')).status, 403);
     const history = await supervisor.get(`verifications?storeId=${storeA.id}&pageSize=100`);
