@@ -137,35 +137,9 @@ export function checkAnomalies(input: CheckInput, settings: RuleSettings = DEFAU
     });
   }
 
-  // Même bon vérifié dans plusieurs magasins : dans un magasin sans ASTEN, une vérification « utilisable »
-  // ne clôture rien chez ASTEN ; deux magasins peuvent donc accepter le même bon.
-  const windowStart = input.at.getTime() - settings.multiStoreHours * 3600000;
-  const recent = input.previous.filter((check) => check.at.getTime() >= windowStart);
-  const all: PastCheck[] = [...recent, { at: input.at, storeId: input.storeId, storeName: input.storeName, result: input.result }];
-  const stores = new Map<string, { name: string | null; valid: boolean }>();
-  for (const check of all) {
-    const key = check.storeId ?? 'siege';
-    const entry = stores.get(key) ?? { name: check.storeName, valid: false };
-    entry.valid ||= check.result === 'VALID';
-    stores.set(key, entry);
-  }
-  if (stores.size >= 2) {
-    const validStores = [...stores.values()].filter((store) => store.valid).length;
-    const names = [...stores.values()].map((store) => store.name ?? 'siège');
-    out.push({
-      ...base, kind: 'MULTI_STORE_CHECK', severity: validStores >= 2 ? 'HIGH' : 'MEDIUM',
-      fingerprint: `multistore|${[...stores.keys()].sort().join(',')}`, context: { ...context, stores: names },
-      detail: `Bon vérifié dans ${stores.size} magasins en moins de ${settings.multiStoreHours} h (${names.join(', ')})${validStores >= 2 ? ', utilisable à chaque fois : il a pu être accepté plusieurs fois' : ''}.`,
-    });
-  }
-
-  const lastDay = all.filter((check) => check.at.getTime() >= input.at.getTime() - 86400000);
-  if (lastDay.length >= settings.repeatedThreshold) {
-    out.push({
-      ...base, kind: 'REPEATED_CHECK', severity: 'MEDIUM', fingerprint: `repeated|${day(input.at)}`, context: { ...context, count: lastDay.length },
-      detail: `Bon vérifié ${lastDay.length} fois en 24 h. Vérifications répétées : à contrôler avec le magasin.`,
-    });
-  }
+  // Un bon utilisable ne lève jamais d'alerte, même vérifié dans plusieurs magasins ou plusieurs fois : la vérification
+  // ne fait que lire ASTEN, c'est le brûlage (clôture chez ASTEN) qui l'utilise. Les tentatives de brûlage refusées
+  // sont, elles, remontées (redeemRefused). Anciennes règles MULTI_STORE_CHECK / REPEATED_CHECK retirées.
 
   if (input.result === 'UNKNOWN' && input.unknownLastHour + 1 >= settings.unknownBurstThreshold) {
     out.push({
@@ -196,7 +170,7 @@ export type Observation = { usage: UsageSummary; expiresAt: Date | null } | null
 const TOLERANCE_MS = 1000;
 const same = (a: Date | null, b: Date | null) => (!a && !b) || (!!a && !!b && Math.abs(a.getTime() - b.getTime()) <= TOLERANCE_MS);
 
-export function watchAnomalies(known: KnownState, observed: Observation, settings: RuleSettings = DEFAULT_RULES): AnomalyDraft[] {
+export function watchAnomalies(known: KnownState, observed: Observation, _settings: RuleSettings = DEFAULT_RULES): AnomalyDraft[] {
   const out: AnomalyDraft[] = [];
   const base = { subject: `ref:${known.reference}`, reference: known.reference };
   const usage = observed?.usage ?? null;
@@ -229,18 +203,8 @@ export function watchAnomalies(known: KnownState, observed: Observation, setting
     }
   }
 
-  // Vérifié « utilisable » dans un magasin sans ASTEN, puis utilisé ailleurs : s'il a été accepté au magasin, il a servi deux fois.
-  // Une clôture au nom du magasin qui l'a vérifié (bon brûlé dans l'application) est l'utilisation attendue.
-  const closedByChecker = !!known.lastValidCheckShop && (firstUse?.shop ?? null) === known.lastValidCheckShop;
-  if (firstUse?.at && known.lastValidCheckAt && !closedByChecker && firstUse.at.getTime() > known.lastValidCheckAt.getTime() + TOLERANCE_MS
-    && firstUse.at.getTime() - known.lastValidCheckAt.getTime() <= settings.afterCheckDays * 86400000) {
-    out.push({
-      ...base, kind: 'USED_AFTER_CHECK', severity: 'HIGH', fingerprint: `after-check|${firstUse.at.toISOString()}`,
-      expected: { state: 'checked', at: known.lastValidCheckAt.toISOString(), shop: known.lastValidCheckStore },
-      observed: { state: 'used', at: firstUse.at.toISOString(), shop: firstUse.shop },
-      detail: `Bon vérifié utilisable le ${frDateTime(known.lastValidCheckAt)} ${where(known.lastValidCheckStore)} (magasin sans caisse ASTEN, bon non brûlé), puis utilisé le ${frDateTime(firstUse.at)} (magasin ${firstUse.shop ?? "—"}). S’il a été accepté au premier magasin, il a été utilisé deux fois.`,
-    });
-  }
+  // Ancienne règle USED_AFTER_CHECK (vérifié utilisable puis utilisé en caisse ASTEN) retirée : un bon vérifié mais non
+  // brûlé n'a pas été accepté, l'utiliser ensuite en caisse ASTEN est normal.
 
   // Date de fin : la première constatée sert de référence.
   if (known.initialExpiresAt && observed && !same(observed.expiresAt, known.initialExpiresAt)) {
@@ -267,19 +231,13 @@ export function watchAnomalies(known: KnownState, observed: Observation, setting
 }
 
 /**
- * Avertissements affichés à l'hôtesse en plus du verdict (anticipation au comptoir). caution : le bon est utilisable mais
- * a déjà été jugé utilisable dans un autre magasin, l'hôtesse doit appeler son superviseur avant de l'accepter.
+ * Avertissements affichés à l'hôtesse en plus du verdict (bon non utilisable déjà vérifié ailleurs). caution reste à false :
+ * un bon utilisable ne déclenche plus d'avertissement (champ gardé pour compatibilité de l'API).
  */
 export function counterWarnings(input: { result: CheckResult; storeId: string | null; previous: PastCheck[]; now: Date }, settings: RuleSettings = DEFAULT_RULES): { warnings: string[]; caution: boolean } {
-  const warnings: string[] = [];
+  // Bon utilisable : aucun avertissement, même s'il a été vérifié ailleurs (seul le brûlage l'utilise chez ASTEN).
+  if (input.result === 'VALID') return { warnings: [], caution: false };
   const recent = input.previous.filter((check) => check.at.getTime() >= input.now.getTime() - settings.multiStoreHours * 3600000);
-  const elsewhere = recent.filter((check) => (check.storeId ?? 'siege') !== (input.storeId ?? 'siege'));
-  const validElsewhere = elsewhere.find((check) => check.result === 'VALID');
-  if (input.result === 'VALID' && validElsewhere) {
-    warnings.push(`Attention : ce bon a déjà été vérifié utilisable ${where(validElsewhere.storeName)} le ${frDateTime(validElsewhere.at)}. Appelez votre superviseur avant de l’accepter.`);
-  } else if (elsewhere.length) {
-    const last = elsewhere[0];
-    warnings.push(`Ce bon a déjà été vérifié ${where(last.storeName)} le ${frDateTime(last.at)}.`);
-  }
-  return { warnings, caution: input.result === 'VALID' && !!validElsewhere };
+  const last = recent.find((check) => (check.storeId ?? 'siege') !== (input.storeId ?? 'siege'));
+  return { warnings: last ? [`Ce bon a déjà été vérifié ${where(last.storeName)} le ${frDateTime(last.at)}.`] : [], caution: false };
 }

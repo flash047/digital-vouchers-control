@@ -71,16 +71,6 @@ async function createNp(extra = {}) {
 /** Passage en caisse ASTEN : clôture du NP dans un magasin équipé d'ASTEN. */
 const checkout = (id, shop = '1024', at = new Date().toISOString()) => asten('PATCH', `${id}/`, { closure_date: at, closure_shop: shop });
 
-async function waitFor(what, check, timeoutMs = 100000) {
-  const end = Date.now() + timeoutMs;
-  while (Date.now() < end) {
-    const value = await check();
-    if (value) return value;
-    await sleep(2000);
-  }
-  assert.fail(`Délai dépassé : ${what}`);
-}
-
 /** Crée un compte, fait la première connexion et change le mot de passe imposé. */
 async function account(admin, role, storeId, name) {
   const email = `${name}.${run}@e2e.test`;
@@ -168,33 +158,25 @@ test('parcours complet Digital Vouchers Control', async (t) => {
     assert.equal(reuse.store.id, storeA.id);
   });
 
-  await t.test('même bon utilisable dans deux magasins : avertissement au comptoir et alerte', async () => {
+  await t.test('bon utilisable vérifié dans deux magasins : ni avertissement ni alerte', async () => {
     const second = await hostessB.post('verifications', { reference: refs.valid.ref });
     assert.equal(second.data.result, 'VALID');
-    assert.match(second.data.warnings[0], /^Attention.*Magasin A/);
-    assert.equal(second.data.caution, true);
-    const kinds = (await anomaliesOf(refs.valid.ref)).map((a) => `${a.kind}:${a.severity}`);
-    assert.ok(kinds.includes('MULTI_STORE_CHECK:HIGH'), kinds.join());
+    assert.deepEqual(second.data.warnings, []);
+    assert.equal(second.data.caution, false);
+    await hostessB.post('verifications', { reference: refs.valid.ref });
+    assert.deepEqual(await anomaliesOf(refs.valid.ref), [], 'aucune anomalie pour un bon utilisable');
   });
 
-  await t.test('bon vérifié utilisable puis utilisé en caisse ASTEN : alerte (vérification et surveillance)', async () => {
-    // Détection à la vérification suivante.
+  await t.test('bon vérifié utilisable puis utilisé en caisse ASTEN : pas d’alerte « vérifié puis utilisé »', async () => {
     refs.after = await createNp();
     assert.equal((await hostessA.post('verifications', { reference: refs.after.ref })).data.result, 'VALID');
     await sleep(1100);
     await checkout(refs.after.id, '1024');
+    await sleep(8000); // au moins un cycle du worker (ASTEN_SYNC_INTERVAL_SECONDS=3)
+    assert.deepEqual((await anomaliesOf(refs.after.ref)).map((a) => a.kind), []);
+    // Présenté de nouveau une fois utilisé : tentative de réutilisation, alertée.
     assert.equal((await hostessA.post('verifications', { reference: refs.after.ref })).data.result, 'USED');
-    const kinds = (await anomaliesOf(refs.after.ref)).map((a) => a.kind);
-    assert.ok(kinds.includes('USED_AFTER_CHECK'), kinds.join());
-
-    // Détection par le worker seul (synchronisation incrémentale), sans nouvelle vérification.
-    refs.watched = await createNp();
-    assert.equal((await hostessB.post('verifications', { reference: refs.watched.ref })).data.result, 'VALID');
-    await sleep(1100);
-    await checkout(refs.watched.id, '1030');
-    const found = await waitFor('alerte USED_AFTER_CHECK levée par le worker', async () =>
-      (await anomaliesOf(refs.watched.ref)).find((a) => a.kind === 'USED_AFTER_CHECK'));
-    assert.equal(found.store.id, storeB.id);
+    assert.deepEqual((await anomaliesOf(refs.after.ref)).map((a) => a.kind), ['REUSE_ATTEMPT']);
   });
 
   await t.test('bon utilisé rouvert chez ASTEN : alerte puis reclôture avec l’utilisation d’origine', async () => {

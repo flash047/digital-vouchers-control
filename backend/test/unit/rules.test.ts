@@ -19,21 +19,11 @@ describe('anomalies à la vérification', () => {
     expect(kinds(check({ result: 'DEACTIVATED', closureAt: hoursAgo(30), closureShop: 'LOY' }))).toEqual(['BLOCKED_PRESENTED:HIGH']);
   });
 
-  it('même bon utilisable dans deux magasins : il a pu être accepté deux fois', () => {
-    const previous = [{ at: hoursAgo(3), storeId: 'B', storeName: 'Magasin B', result: 'VALID' as const }];
-    const [anomaly] = checkAnomalies(check({ previous }));
-    expect(anomaly).toMatchObject({ kind: 'MULTI_STORE_CHECK', severity: 'HIGH', fingerprint: 'multistore|A,B' });
-    expect(anomaly.detail).toMatch(/accepté plusieurs fois/);
-  });
-
-  it('deux magasins dont un seul « utilisable » : à surveiller ; hors fenêtre : rien', () => {
-    expect(kinds(check({ previous: [{ at: hoursAgo(3), storeId: 'B', storeName: 'B', result: 'EXPIRED' }] }))).toEqual(['MULTI_STORE_CHECK:MEDIUM']);
-    expect(kinds(check({ previous: [{ at: hoursAgo(72), storeId: 'B', storeName: 'B', result: 'VALID' }] }))).toEqual([]);
-  });
-
-  it('vérifications répétées sur 24 h', () => {
-    const previous = [hoursAgo(1), hoursAgo(2)].map((date) => ({ at: date, storeId: 'A', storeName: 'Magasin A', result: 'VALID' as const }));
-    expect(kinds(check({ previous }))).toEqual(['REPEATED_CHECK:MEDIUM']);
+  it('bon utilisable vérifié dans plusieurs magasins ou plusieurs fois : aucune alerte', () => {
+    const elsewhere = [{ at: hoursAgo(3), storeId: 'B', storeName: 'Magasin B', result: 'VALID' as const }, { at: hoursAgo(2), storeId: 'C', storeName: 'Magasin C', result: 'VALID' as const }];
+    expect(kinds(check({ previous: elsewhere }))).toEqual([]);
+    const repeated = [hoursAgo(1), hoursAgo(2), hoursAgo(3)].map((date) => ({ at: date, storeId: 'A', storeName: 'Magasin A', result: 'VALID' as const }));
+    expect(kinds(check({ previous: repeated }))).toEqual([]);
   });
 
   it('série de références inconnues saisies par un même compte', () => {
@@ -48,12 +38,13 @@ describe('anomalies à la vérification', () => {
 });
 
 describe('avertissements au comptoir', () => {
-  it('prévient l’hôtesse si le bon a été jugé utilisable dans un autre magasin', () => {
-    const { warnings, caution } = counterWarnings({ result: 'VALID', storeId: 'A', now: at, previous: [{ at: hoursAgo(2), storeId: 'B', storeName: 'Magasin B', result: 'VALID' }] });
-    expect(caution).toBe(true);
-    expect(warnings[0]).toMatch(/^Attention.*Magasin B.*superviseur/);
-    expect(counterWarnings({ result: 'VALID', storeId: 'A', now: at, previous: [{ at: hoursAgo(2), storeId: 'A', storeName: 'Magasin A', result: 'VALID' }] })).toEqual({ warnings: [], caution: false });
-    expect(counterWarnings({ result: 'USED', storeId: 'A', now: at, previous: [{ at: hoursAgo(2), storeId: 'B', storeName: 'Magasin B', result: 'VALID' }] }).caution).toBe(false);
+  it('bon utilisable : aucun avertissement, même vérifié dans un autre magasin', () => {
+    expect(counterWarnings({ result: 'VALID', storeId: 'A', now: at, previous: [{ at: hoursAgo(2), storeId: 'B', storeName: 'Magasin B', result: 'VALID' }] })).toEqual({ warnings: [], caution: false });
+  });
+  it('bon non utilisable déjà vérifié ailleurs : simple information', () => {
+    const { warnings, caution } = counterWarnings({ result: 'USED', storeId: 'A', now: at, previous: [{ at: hoursAgo(2), storeId: 'B', storeName: 'Magasin B', result: 'VALID' }] });
+    expect(caution).toBe(false);
+    expect(warnings[0]).toMatch(/^Ce bon a déjà été vérifié au magasin Magasin B/);
   });
 });
 
@@ -66,15 +57,11 @@ const active = { usage: { state: 'active' as const, at: null, shop: null }, expi
 const watch = (k: KnownState, o: Parameters<typeof watchAnomalies>[1]) => watchAnomalies(k, o).map((anomaly) => anomaly.kind);
 
 describe('surveillance des bons vérifiés', () => {
-  it('vérifié utilisable sans ASTEN puis utilisé en caisse ASTEN : alerte grave', () => {
-    const [anomaly] = watchAnomalies(known({ lastValidCheckAt: hoursAgo(5), lastValidCheckStore: 'Magasin A' }), used(hoursAgo(1)));
-    expect(anomaly).toMatchObject({ kind: 'USED_AFTER_CHECK', severity: 'HIGH' });
-    expect(anomaly.detail).toMatch(/utilisé deux fois/);
-  });
-
-  it('utilisé avant la vérification, ou bien plus tard : rien', () => {
-    expect(watch(known({ lastValidCheckAt: hoursAgo(1) }), used(hoursAgo(5)))).toEqual([]);
-    expect(watch(known({ lastValidCheckAt: hoursAgo(24 * 40) }), used(hoursAgo(1)))).toEqual([]);
+  it('vérifié utilisable puis utilisé en caisse ASTEN (brûlé ou non, ici ou ailleurs) : aucune alerte', () => {
+    expect(watch(known({ lastValidCheckAt: hoursAgo(5), lastValidCheckStore: 'Magasin A' }), used(hoursAgo(1)))).toEqual([]);
+    const k = known({ lastValidCheckAt: hoursAgo(5), lastValidCheckStore: 'Magasin A', lastValidCheckShop: '2001' });
+    expect(watch(k, used(hoursAgo(1), '2001'))).toEqual([]);
+    expect(watch(k, used(hoursAgo(1), '2002'))).toEqual([]);
   });
 
   it('bon utilisé rouvert, clôturé autrement ou disparu chez ASTEN', () => {
@@ -109,11 +96,5 @@ describe('bon non autorisé et brûlage', () => {
     });
     expect(draft).toMatchObject({ kind: 'REDEEM_REFUSED', severity: 'HIGH', fingerprint: 'redeem-refused|A|NOT_ALLOWED_HERE' });
     expect(draft.detail).toMatch(/n’a pas été clôturé/);
-  });
-
-  it('bon brûlé par le magasin qui l’a vérifié : pas d’alerte « vérifié puis utilisé » ; brûlé par un autre : alerte', () => {
-    const k = known({ lastValidCheckAt: hoursAgo(5), lastValidCheckStore: 'Magasin A', lastValidCheckShop: '2001' });
-    expect(watch(k, used(hoursAgo(1), '2001'))).toEqual([]);
-    expect(watch(k, used(hoursAgo(1), '2002'))).toEqual(['USED_AFTER_CHECK']);
   });
 });

@@ -78,18 +78,18 @@ Chaque étape propose un **modèle à télécharger**. Excel : enregistrer au fo
 
 ## Module des anomalies (superviseurs)
 
+**Un bon utilisable ne déclenche jamais d’alerte**, même vérifié dans plusieurs magasins ou plusieurs fois : la vérification ne fait que lire ASTEN, c’est le brûlage (clôture chez ASTEN) qui utilise le bon. Ce qui est remonté : les **tentatives de brûlage refusées**, les bons non utilisables présentés et les anomalies constatées chez ASTEN.
+
 | Anomalie | Gravité | Détectée | Conduite proposée |
 |---|---|---|---|
 | Tentative de réutilisation (bon déjà utilisé présenté) | grave | à la vérification | vérifier le refus, identifier le porteur |
 | Bon désactivé présenté (perdu, volé) | grave | à la vérification | refuser, prévenir la sécurité |
-| Même bon vérifié dans plusieurs magasins (48 h) | grave si utilisable à chaque fois | à la vérification | vérifier s’il a été accepté ; le désactiver s’il circule |
-| **Bon vérifié utilisable ici sans être brûlé, puis utilisé ailleurs** | grave | surveillance (worker) et vérification | s’il a été accepté au magasin, il a servi deux fois |
 | **Bon présenté dans un magasin où il n’est pas autorisé** | grave | à la vérification | s’assurer qu’il a été refusé |
 | **Tentative de brûler un bon non utilisable ici** | grave | au brûlage | le bon n’est pas clôturé ; vérifier pourquoi |
 | **Bon brûlé non confirmé par ASTEN** | grave | au brûlage | relire le bon ; le faire clôturer ou le désactiver |
 | Bon utilisé rouvert chez ASTEN | grave | surveillance | **reclôturer** avec l’utilisation d’origine (bouton) |
 | Utilisation modifiée chez ASTEN (cas rLoy du socle) | grave | surveillance | signaler à ASTEN |
-| Vérifications répétées (3 en 24 h) · Série de références inconnues (5 en 1 h par compte) · Référence en double chez ASTEN · Date de fin modifiée · Utilisé après sa date de fin | à surveiller | vérification / surveillance | voir l’écran |
+| Série de références inconnues (5 en 1 h par compte) · Référence en double chez ASTEN · Date de fin modifiée · Utilisé après sa date de fin | à surveiller | vérification / surveillance | voir l’écran |
 
 - Une seule alerte ouverte par bon et par constat (index unique partiel) ; les constats suivants incrémentent un compteur. Une alerte classée ne réapparaît pas, sauf si le fait se reproduit (nouvelle tentative, bon de nouveau réutilisable).
 - Les alertes graves partent aussi par e-mail et/ou webhook (file d’envoi avec relances), avec un bandeau rouge dans l’application.
@@ -137,7 +137,7 @@ Ouvrir http://localhost:8100 et se connecter avec `ADMIN_EMAIL` / `ADMIN_PASSWOR
 
 Compte RAF de démonstration : `raf.cocody@dvc.local` (Magasin démo Cocody).
 
-Simuler un passage en caisse ASTEN (pour voir l’alerte « vérifié puis utilisé ») : `.\scripts\simuler-passage-caisse.ps1 -Reference 94020000000000000002` — ajouter `-Annuler` pour rouvrir le bon.
+Simuler un passage en caisse ASTEN : `.\scripts\simuler-passage-caisse.ps1 -Reference 94020000000000000002` — ajouter `-Annuler` pour rouvrir le bon.
 
 ### Passer sur la recette ASTEN
 
@@ -148,7 +148,7 @@ Dans `.env` : `ASTEN_URL` et `ASTEN_TOKEN` fournis par ASTEN (le simulateur rest
 | Niveau | Contenu | Quand |
 |---|---|---|
 | Unitaires (Vitest : 60 backend, 3 frontend) | verdicts (ordre caisse, magasins en texte, doublons, autres types), règles d’anomalies, import CSV, client RPOS (pagination, redirection d’hôte refusée, erreurs), moteur du simulateur, sécurité, alertes | à chaque construction d’image (une image qui échoue aux tests n’existe pas) |
-| Bout en bout (`node --test`, 18 scénarios) | rôles et CSRF, verdicts, **RAF** (vérifie sans brûler, CA de son seul magasin, PDF), **brûlage** (clôture au nom du magasin, refus ailleurs, double brûlage simultané, bon non autorisé alerté), réutilisation, multi-magasins, **vérifié puis utilisé en caisse ASTEN** (à la vérification et par le worker seul), réouverture + reclôture, classement, désactivation, doublon, périmètre des superviseurs, export, **import CSV** (aperçu, tout ou rien, mots de passe non journalisés), journal, magasin désactivé | CI + avant livraison |
+| Bout en bout (`node --test`, 18 scénarios) | rôles et CSRF, verdicts, **RAF** (vérifie sans brûler, CA de son seul magasin, PDF), **brûlage** (clôture au nom du magasin, refus ailleurs, double brûlage simultané, bon non autorisé alerté), réutilisation, **bon utilisable sans alerte** (plusieurs magasins, vérifié puis utilisé en caisse ASTEN), réouverture + reclôture, classement, désactivation, doublon, périmètre des superviseurs, export, **import CSV** (aperçu, tout ou rien, mots de passe non journalisés), journal, magasin désactivé | CI + avant livraison |
 
 Lancer le test de bout en bout dans un projet isolé (données détruites à la fin) :
 
